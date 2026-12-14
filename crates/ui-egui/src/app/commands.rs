@@ -23,7 +23,7 @@ impl SheetApp {
         }
         let external = id == "edit.pasteSpecial" && params.get("text").is_some();
         let result = self.run(id, params)?;
-        if external && result.get("rows").is_some() {
+        if external {
             self.cut_text = None;
         }
         Ok(result)

@@ -1,26 +1,13 @@
-use super::clipboard::{What, external_text, paste_text};
+use super::clipboard::What;
 use super::{
     Cell, CellRef, EngineError, Formula, Json, RangeRef, Result, Session, StyleId, Value, bad, bool_param, cell_param_on, edit, json, str_param,
     target_sheet,
 };
 
-/// Why Paste Special refuses an option for text copied in another program.
-const EXTERNAL_PASTE_SPECIAL: &str = "Text copied in another program is pasted only as text: choose All or All except borders and no operation, and leave Skip blanks, Transpose and Paste Link off.";
-
 #[allow(clippy::cognitive_complexity)] // The command applies the selected paste mode in one atomic edit.
 pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
-    if (p.get("text").is_some() || p.get("html").is_some()) && str_param(p, "text").is_none_or(str::is_empty) {
-        return Err(EngineError::Other("Nothing to paste.".into()));
-    }
-    if let Some(text) = external_text(s, p) {
-        let plain = |key: &str, choices: &[&str]| p.get(key).is_none_or(|v| v.as_str().is_some_and(|s| choices.contains(&s)));
-        let modified = ["skipBlanks", "transpose", "link"].iter().any(|key| p.get(*key).is_some_and(|v| v.as_bool() != Some(false)));
-        if !plain("what", &["all", "allExceptBorders"]) || !plain("operation", &["none"]) || modified {
-            return Err(EngineError::Other(EXTERNAL_PASTE_SPECIAL.into()));
-        }
-        return paste_text(s, p, text);
-    }
-    let Some(clip) = s.clipboard.clone() else { return Err(EngineError::Other("Nothing to paste.".into())) };
+    let clip = super::clipboard::paste_source(s, p)?;
+    let external = clip.doc_uid == 0;
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
         "formulas" => What::Formulas,
@@ -36,8 +23,15 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let op = str_param(p, "operation").unwrap_or("none").to_string();
     let skip_blanks = bool_param(p, "skipBlanks").unwrap_or(false);
-    let transpose = bool_param(p, "transpose").unwrap_or(false);
+    // External fields are already laid out where they will land.
+    let transpose = !external && bool_param(p, "transpose").unwrap_or(false);
     let link = bool_param(p, "link").unwrap_or(false);
+    if external && matches!(what, What::Validation | What::ColumnWidths | What::Comments | What::Formats) {
+        return Err(EngineError::Other("This paste option needs cells copied in GridCraft.".into()));
+    }
+    if link && external {
+        return Err(EngineError::Other("Paste Link needs cells copied in GridCraft; text from another app can't be linked.".into()));
+    }
     if link && !clip.areas.is_empty() {
         return Err(EngineError::Other("This action won't work on multiple selections.".into()));
     }
@@ -427,7 +421,7 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let pasted = RangeRef::new(at, at.offset_clamped(i64::from(tiles_r * h) - 1, i64::from(tiles_c * w) - 1));
         // A cut takes its rules along itself (`move_cut_rules`, below).
-        if !link && !cut_move && matches!(what, What::All | What::AllExceptBorders | What::Validation) {
+        if !external && !link && !cut_move && matches!(what, What::All | What::AllExceptBorders | What::Validation) {
             paste_validations(cx, src_sheet, src, dest_sheet, pasted, PasteMode { transpose, skip_blanks, skip_rows: &skip_rows })?;
         }
         if what == What::ColumnWidths {
