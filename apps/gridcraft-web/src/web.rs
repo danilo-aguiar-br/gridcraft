@@ -43,7 +43,16 @@ pub fn start() {
         // `data-host="page"` on the canvas opts a page in instead: it runs GridCraft in its own
         // document and talks over DOM `CustomEvent`s on the canvas.
         let bridge = crate::host::Bridge::detect(&canvas);
-        let app_bridge = bridge.clone();
+        let chrome_attribute = canvas.get_attribute("data-chrome");
+        // `data-theme="dark|light"`: the host's theme, as a page in an iframe sees the system's
+        // `prefers-color-scheme` rather than the host's own theme.
+        let theme_attribute = canvas.get_attribute("data-theme").as_deref().and_then(crate::host::Bridge::parse_theme);
+        let single_document = bridge.as_ref().is_some_and(crate::host::Bridge::is_page);
+        // Number and date formats follow the browser's language, as the desktop app follows the
+        // system's. A page host can name another region with `data-region` (a tag such as
+        // `pt-BR`); an unknown tag is ignored.
+        let region = canvas.get_attribute("data-region").and_then(|tag| gridcraft_engine::core::region::find(&tag));
+        let mut app_bridge = bridge.clone();
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
@@ -52,7 +61,8 @@ pub fn start() {
                     gridcraft_ui_egui::framework::install_headless(&cc.egui_ctx);
                     let inbox: Inbox = Inbox::default();
                     let mut session = Session::new();
-                    session.set_region(gridcraft_engine::core::region::system());
+                    // Before any workbook exists: workbooks opened later take the session's region.
+                    session.set_region(region.unwrap_or_else(gridcraft_engine::core::region::system));
                     // In host mode the host sends the workbook to edit; no sample meanwhile.
                     let q = if app_bridge.is_some() { String::new() } else { query() };
                     if let Some(name) = q.split(['?', '&']).find_map(|kv| kv.strip_prefix("sample=")) {
@@ -61,15 +71,17 @@ pub fn start() {
                         let _ = session.execute("file.new", serde_json::json!({"sample": "sales"}));
                     }
                     let mut services = services(inbox.clone(), cc.egui_ctx.clone());
-                    if let Some(bridge) = &app_bridge {
+                    if let Some(bridge) = &mut app_bridge {
                         bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
                     }
                     let mut app = SheetApp::new(session, services);
                     app.ui.system_theme = true;
+                    app.single_document = single_document;
                     // `?chrome=none|notitlebar|nofiletab`: a host that embeds the sheet in its own window and owns the files
                     // can leave the title bar and/or the File tab undrawn (`Chrome`, #1877). An unknown value keeps
-                    // everything, as the default does.
-                    if let Some(chrome) = query_param("chrome") {
+                    // everything, as the default does. A page host that cannot set the URL puts the same
+                    // value in `data-chrome` on the canvas; the query wins when both are present.
+                    if let Some(chrome) = query_param("chrome").or(chrome_attribute) {
                         match chrome.as_str() {
                             "none" => app.chrome = gridcraft_ui_egui::Chrome { title_bar: false, file_tab: false },
                             "notitlebar" => app.chrome.title_bar = false,
@@ -83,6 +95,15 @@ pub fn start() {
                     // and `prefs.json`; a saved language replaces the browser's.
                     let (stored_ui, stored_prefs) = (stored(crate::prefs::UI_KEY), stored(crate::prefs::PREFS_KEY));
                     crate::prefs::restore(&mut app, stored_ui.as_deref(), stored_prefs.as_deref());
+                    // An explicit page region wins over a stored preference for this session only.
+                    if let Some(region) = region
+                        && app.session.region().tag != region.tag
+                    {
+                        app.session.set_region(region);
+                    }
+                    if let Some(dark) = theme_attribute {
+                        crate::host::Bridge::set_theme(&mut app, dark);
+                    }
                     let mut prefs = crate::prefs::PrefsSync::new(stored_ui, stored_prefs);
                     SheetApp::setup_context_for_language(&cc.egui_ctx, false, app.ui.language);
                     if let Some(bridge) = &app_bridge {
@@ -136,6 +157,8 @@ fn stored(key: &str) -> Option<String> {
 impl eframe::App for WebShell {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+        // A single-workbook host opens files itself; a dropped file would open another workbook.
+        let dropped = if self.app.single_document { Vec::new() } else { dropped };
         for f in dropped {
             let inbox = self.inbox.clone();
             let ctx = ctx.clone();
@@ -177,7 +200,7 @@ impl eframe::App for WebShell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.app.ui(ui);
         if let Some(bridge) = &self.bridge {
-            bridge.sync(&mut self.app);
+            bridge.sync(&mut self.app, ui.ctx());
         }
     }
 }

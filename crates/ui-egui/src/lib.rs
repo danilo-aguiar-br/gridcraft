@@ -270,6 +270,9 @@ pub struct SheetApp {
     pub ui: UiState,
     /// The window chrome to draw (see [`Chrome`]).
     pub chrome: Chrome,
+    /// One workbook only, for a host page that edits a single file: New, Open (except a file's
+    /// bytes, as the host and the password prompt send them) and Close are refused.
+    pub single_document: bool,
     /// Scroll position per (window id, sheet uid): each sheet keeps its own when sheets are
     /// inserted, deleted or moved.
     pub views: HashMap<(u64, u64), SheetView>,
