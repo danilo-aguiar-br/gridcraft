@@ -423,7 +423,7 @@ fn text_cell(v: &str, sheet: usize, c: CellRef, wb: &mut gridcraft_model::Workbo
         Some(Cell::styled(gridcraft_core::cap_value(Value::text(v)), style))
     });
     if let Some(cl) = cell.as_mut() {
-        numeric_from_html(cl, v, html, wb);
+        numeric_from_html(cl, v, html, sheet, c, wb);
     }
     cell
 }
@@ -437,7 +437,7 @@ fn text_cell(v: &str, sheet: usize, c: CellRef, wb: &mut gridcraft_model::Workbo
 /// so formulas in the text keep the references they were written with; when there are formulas,
 /// the scratch workbook is a copy of the destination's, calculated, so pasting Values gives the
 /// results they would have there.
-pub(super) fn paste_source(s: &Session, p: &Json) -> Result<Clipboard> {
+pub(super) fn paste_source(s: &Session, p: &Json, transpose: bool) -> Result<Clipboard> {
     let empty = || EngineError::Other("Nothing to paste.".into());
     if p.get("text").is_none() && p.get("html").is_none() {
         return s.clipboard.clone().ok_or_else(empty);
@@ -450,7 +450,6 @@ pub(super) fn paste_source(s: &Session, p: &Json) -> Result<Clipboard> {
     }
     let too_large = || EngineError::Other("The copied text is too large for Paste Special; use Paste instead.".into());
     let sheet = target_sheet(s, p)?;
-    let transpose = bool_param(p, "transpose").unwrap_or(false);
     let d = s.doc()?;
     let at = cell_param_on(s, p, "at", sheet)?.unwrap_or(d.selection.current().start);
     let rows = parse_tsv_bounded(text, PASTE_SPECIAL_TEXT_CELLS).ok_or_else(too_large)?;
@@ -530,22 +529,38 @@ pub(super) fn paste_source(s: &Session, p: &Json) -> Result<Clipboard> {
     })
 }
 
-/// A pasted cell that came out as text ("Rp10,000.00" isn't en-US input) becomes the number the
-/// source recorded for it in its HTML, with a format that shows the same text when one can be
-/// inferred and the cell has none. The HTML cell must show the same text as the tab-separated
-/// field, so HTML that belongs to another copy (or a table laid out differently) changes nothing.
-fn numeric_from_html(cell: &mut Cell, field: &str, html: Option<&crate::clip_html::HtmlCell>, wb: &mut gridcraft_model::Workbook) {
+/// Recover a source number when local input parsing left text or misread foreign separators.
+/// Matching the tab-separated field prevents a stale or misaligned HTML table from changing it.
+fn numeric_from_html(
+    cell: &mut Cell,
+    field: &str,
+    html: Option<&crate::clip_html::HtmlCell>,
+    sheet: usize,
+    at: CellRef,
+    wb: &mut gridcraft_model::Workbook,
+) {
     let Some(hc) = html else { return };
     let Some(n) = hc.num else { return };
-    if cell.formula.is_some() || !matches!(cell.value, Value::Text(_)) || wb.styles.get(cell.style).num_fmt.as_str() == "@" {
+    let text = matches!(cell.value, Value::Text(_));
+    if cell.formula.is_some() || !(text || matches!(cell.value, Value::Number(parsed) if parsed != n)) {
         return;
     }
-    if crate::clip_html::normalized(&hc.text) != crate::clip_html::normalized(field) {
+    // Inspect the destination before automatic grouping or date formats from input_to_cell.
+    let Some(sh) = wb.sheet(sheet) else { return };
+    let style = wb.styles.get(sh.style_id(at));
+    let format = style.num_fmt.as_str();
+    if format == "@" || crate::clip_html::normalized(&hc.text) != crate::clip_html::normalized(field) {
+        return;
+    }
+    // Only foreign notation can override a parsed number. Local input keeps the destination's
+    // conversion, such as entering 3 into a percentage cell as 3%.
+    let code = crate::clip_html::source_format(field, n, wb.region, text);
+    if !text && code.is_none() {
         return;
     }
     cell.value = Value::number(n);
-    if wb.styles.get(cell.style).num_fmt.as_str() == "General"
-        && let Some(code) = crate::clip_html::format_for(field, n)
+    if format == "General"
+        && let Some(code) = code
     {
         cell.style = wb.styles.derive(cell.style, |s| s.num_fmt = gridcraft_model::NumFmt::new(&code));
     }

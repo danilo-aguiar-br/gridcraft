@@ -1,13 +1,15 @@
 use super::clipboard::What;
 use super::{
-    Cell, CellRef, EngineError, Formula, Json, RangeRef, Result, Session, StyleId, Value, bad, bool_param, cell_param_on, edit, json, str_param,
-    target_sheet,
+    Cell, CellRef, EngineError, Formula, Json, RangeRef, Result, Session, StyleId, Value, bad, cell_param_on, edit, json, str_param, target_sheet,
 };
 
 #[allow(clippy::cognitive_complexity)] // The command applies the selected paste mode in one atomic edit.
 pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
-    let clip = super::clipboard::paste_source(s, p)?;
-    let external = clip.doc_uid == 0;
+    for key in ["what", "operation"] {
+        if p.get(key).is_some_and(|value| !value.is_string()) {
+            return Err(bad("edit.pasteSpecial", format!("`{key}` must be a string")));
+        }
+    }
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
         "formulas" => What::Formulas,
@@ -21,11 +23,21 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         "valuesAndNumberFormats" => What::ValuesAndNumberFormats,
         other => return Err(bad("edit.pasteSpecial", format!("unknown `what`: {other}"))),
     };
-    let op = str_param(p, "operation").unwrap_or("none").to_string();
-    let skip_blanks = bool_param(p, "skipBlanks").unwrap_or(false);
+    let op = str_param(p, "operation").unwrap_or("none");
+    if !matches!(op, "none" | "add" | "subtract" | "multiply" | "divide") {
+        return Err(bad("edit.pasteSpecial", format!("unknown `operation`: {op}")));
+    }
+    let flag = |key: &str| match p.get(key) {
+        None => Ok(false),
+        Some(value) => value.as_bool().ok_or_else(|| bad("edit.pasteSpecial", format!("`{key}` must be a boolean"))),
+    };
+    let skip_blanks = flag("skipBlanks")?;
+    let transpose = flag("transpose")?;
+    let link = flag("link")?;
+    let clip = super::clipboard::paste_source(s, p, transpose)?;
+    let external = clip.doc_uid == 0;
     // External fields are already laid out where they will land.
-    let transpose = !external && bool_param(p, "transpose").unwrap_or(false);
-    let link = bool_param(p, "link").unwrap_or(false);
+    let transpose = !external && transpose;
     if external && matches!(what, What::Validation | What::ColumnWidths | What::Comments | What::Formats) {
         return Err(EngineError::Other("This paste option needs cells copied in GridCraft.".into()));
     }
@@ -358,7 +370,7 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                 && (a.is_number() || a.is_empty() || a.is_text())
                                 && (b.is_number() || b.is_empty())
                             {
-                                new.value = match op.as_str() {
+                                new.value = match op {
                                     "add" => Value::number(x + y),
                                     "subtract" => Value::number(x - y),
                                     "multiply" => Value::number(x * y),
@@ -378,7 +390,7 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                             if let Some(f) = &old.formula
                                 && let Ok(y) = b.to_number()
                                 && (b.is_number() || b.is_empty())
-                                && let Some(sym) = match op.as_str() {
+                                && let Some(sym) = match op {
                                     "add" => Some('+'),
                                     "subtract" => Some('-'),
                                     "multiply" => Some('*'),
@@ -486,7 +498,11 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     if cut_move {
         s.clipboard = None;
     }
-    Ok(json!({"pasted": s.doc()?.selection.a1()}))
+    let pasted = s.doc()?.selection.a1();
+    if external {
+        return Ok(json!({"pasted": pasted, "rows": tiles_r * h, "cols": tiles_c * w}));
+    }
+    Ok(json!({"pasted": pasted}))
 }
 
 /// Most cells one Paste Link writes (it writes a formula into every cell of the copied area,

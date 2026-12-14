@@ -336,6 +336,50 @@ pub(crate) fn normalized(s: &str) -> String {
     s.replace('\u{a0}', " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Prefer the workbook's notation. A foreign source may use different separators or digit grouping.
+pub(crate) fn source_format(shown: &str, n: f64, region: &gridcraft_core::Region, accept_local: bool) -> Option<String> {
+    use gridcraft_core::Region;
+
+    fn notation(r: &Region) -> (char, char, gridcraft_core::region::Grouping) {
+        (r.decimal, r.group, r.grouping)
+    }
+
+    static DISTINCT: std::sync::LazyLock<Vec<&Region>> = std::sync::LazyLock::new(|| {
+        let mut regions: Vec<&Region> = Vec::new();
+        for &candidate in gridcraft_core::region::all() {
+            if !regions.iter().any(|r| notation(r) == notation(candidate)) {
+                regions.push(candidate);
+            }
+        }
+        regions
+    });
+    // This engine renders canonical separators, so translate only the numeric part for comparison.
+    let shown = normalized(shown);
+    let start = shown.find(|c: char| c.is_ascii_digit())?;
+    let end = shown.rfind(|c: char| c.is_ascii_digit())? + 1;
+    let candidate = |r: &Region| {
+        let mut canonical = shown.clone();
+        let mut digits = String::new();
+        for ch in shown.get(start..end)?.chars() {
+            digits.push(if ch.is_ascii_digit() {
+                ch
+            } else if ch == r.decimal {
+                '.'
+            } else if r.is_group(ch) {
+                ','
+            } else {
+                return None;
+            });
+        }
+        canonical.replace_range(start..end, &digits);
+        format_for(&canonical, n)
+    };
+    if let Some(code) = candidate(region) {
+        return accept_local.then_some(code);
+    }
+    DISTINCT.iter().filter(|r| notation(r) != notation(region)).find_map(|r| candidate(r))
+}
+
 /// A number format that shows `n` exactly as `shown` ("Rp10,000.00" for 10000 →
 /// `"Rp"#,##0.00`), inferred from the text around the digits. `None` unless the format renders
 /// `shown` back character for character.
@@ -362,9 +406,18 @@ pub(crate) fn format_for(shown: &str, n: f64) -> Option<String> {
         code.push('.');
         code.push_str(&"0".repeat(decimals.min(30)));
     }
+    let matches_source = |candidate: &str| {
+        gridcraft_numfmt::text_function(&gridcraft_core::Value::number(n), candidate, gridcraft_core::date::DateSystem::D1900)
+            .is_ok_and(|rendered| normalized(&rendered) == shown)
+    };
+    if suffix.trim_start() == "%" {
+        let percent = format!("{code}{suffix}");
+        if matches_source(&percent) {
+            return Some(percent);
+        }
+    }
     code.push_str(&quote(suffix));
-    let rendered = gridcraft_numfmt::text_function(&gridcraft_core::Value::number(n), &code, gridcraft_core::date::DateSystem::D1900).ok()?;
-    (normalized(&rendered) == shown).then_some(code)
+    matches_source(&code).then_some(code)
 }
 
 #[cfg(test)]
