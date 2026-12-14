@@ -558,8 +558,13 @@ fn numeric_from_html(
     if code.is_none() {
         // Unrecognised labels can still carry a number. Repeated grouping separators in a
         // numeric field, however, must reproduce the source before we trust its number.
-        let numeric = field.trim().trim_start_matches(['+', '-']).trim_end_matches('%');
-        let grouped = numeric.matches(',').nth(1).is_some() && numeric.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','));
+        let amount = field.trim_matches(|c: char| c.is_whitespace() || matches!(c, '+' | '-' | '%' | '(' | ')'));
+        let numeric = |s: &str| s.trim().trim_start_matches(['+', '-']).bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','));
+        let grouped = amount.matches(',').nth(1).is_some()
+            && (numeric(amount)
+                || gridcraft_core::region::all()
+                    .iter()
+                    .any(|r| amount.strip_prefix(r.currency).or_else(|| amount.strip_suffix(r.currency)).is_some_and(numeric)));
         if !text || grouped {
             return;
         }
