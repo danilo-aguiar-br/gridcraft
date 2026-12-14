@@ -23,8 +23,34 @@ pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
 }
 
 /// Like [`parse_input`], reading numbers, dates and times in `region`
-/// (`1.769,41` is a number in `pt-BR`). Mixed fractions read the whole part in the same region.
+/// (`1.769,41` is a number in `pt-BR`). Cell entry accepts a dollar prefix in any region
+/// and uses the region's own date formats. For formula text see [`parse_formula_input_in`].
 pub fn parse_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
+    parse_entry(s, sys, region, Entry::Cell)
+}
+
+/// Read formula text with local currency and built-in short date and date-time formats.
+/// Explicit ISO dates keep their own format even when it matches the region's short date.
+pub fn parse_formula_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
+    parse_entry(s, sys, region, Entry::Formula)
+}
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Cell,
+    Formula,
+}
+
+impl Entry {
+    fn formats(self, region: &Region) -> &Region {
+        match self {
+            Self::Cell => region,
+            Self::Formula => &EN_US,
+        }
+    }
+}
+
+fn parse_entry(s: &str, sys: DateSystem, region: &Region, entry: Entry) -> Parsed {
     if s.is_empty() {
         return Parsed { value: Value::Empty, format: None };
     }
@@ -41,25 +67,13 @@ pub fn parse_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
     if let Some(e) = CellError::parse(t) {
         return Parsed { value: Value::Error(e), format: None };
     }
-    if let Some((n, f)) = parse_numeric(t, sys, region) {
+    if let Some((n, f)) = parse_numeric(t, sys, region, entry) {
+        if matches!(entry, Entry::Formula) && region.currency != "$" && (f == Some(DOLLAR_FORMATS.0) || f == Some(DOLLAR_FORMATS.1)) {
+            return Parsed { value: Value::text(s), format: None };
+        }
         return Parsed { value: Value::number(n), format: f };
     }
     Parsed { value: Value::text(s), format: None }
-}
-
-/// Parse regional formula text with locale-specific currency and built-in date format codes.
-/// Editor input also accepts a dollar prefix and uses the workbook's display formats.
-pub fn parse_formula_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
-    let mut parsed = parse_input_in(s, sys, region);
-    match parsed.format {
-        Some(code) if code == region.short_date => parsed.format = Some("m/d/yyyy"),
-        Some(code) if code == region.datetime => parsed.format = Some("m/d/yyyy h:mm"),
-        Some(code) if region.currency != "$" && (code == DOLLAR_FORMATS.0 || code == DOLLAR_FORMATS.1) => {
-            return Parsed { value: Value::text(s), format: None };
-        }
-        _ => {}
-    }
-    parsed
 }
 
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
@@ -75,7 +89,7 @@ pub fn parse_number_text_in(s: &str, sys: DateSystem) -> Option<f64> {
 /// Like [`parse_number_text_in`], reading numbers with the decimal and thousands separators of
 /// `region`: `">1.200,00"` is 1200 in `pt-BR`, where [`parse_number_text_in`] finds no number.
 pub fn parse_number_text_in_region(s: &str, sys: DateSystem, region: &Region) -> Option<f64> {
-    parse_numeric(s.trim(), sys, region).map(|(n, _)| n)
+    parse_numeric(s.trim(), sys, region, Entry::Cell).map(|(n, _)| n)
 }
 
 /// Whether typed cell input is meant as a formula: it starts with `=`, or, as Lotus 1-2-3 users
@@ -120,7 +134,7 @@ pub fn number_stored_as_text_in(s: &str, region: &Region) -> Option<f64> {
     }
 }
 
-fn parse_numeric(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Option<&'static str>)> {
+fn parse_numeric(t: &str, sys: DateSystem, region: &Region, entry: Entry) -> Option<(f64, Option<&'static str>)> {
     // Parenthesised negatives: (100) = -100, and the accounting forms `$(100)` and `(5)%`.
     if let Some(inner) = parenthesized(t, region) {
         // Excel reads no sign and no nested parentheses inside: `(-5)`, `($-5)`, `((5))`.
@@ -130,10 +144,6 @@ fn parse_numeric(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Opti
         let r = parse_plain(&inner, region).or_else(|| parse_fraction(&inner, region).map(|n| (n, Some("# ?/?"))));
         return r.map(|(n, f)| (-n, f));
     }
-    parse_unparenthesised(t, sys, region)
-}
-
-fn parse_unparenthesised(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Option<&'static str>)> {
     if t.is_empty() {
         return None;
     }
@@ -143,10 +153,7 @@ fn parse_unparenthesised(t: &str, sys: DateSystem, region: &Region) -> Option<(f
     if let Some(r) = parse_fraction(t, region) {
         return Some((r, Some("# ?/?")));
     }
-    if let Some(r) = parse_datetime(t, sys, region) {
-        return Some(r);
-    }
-    None
+    parse_datetime(t, sys, region, entry)
 }
 
 /// The number inside accounting parentheses, as plain text: `(5)` gives `5`. A leading currency
@@ -423,7 +430,7 @@ fn parse_time(t: &str, region: &Region) -> Option<(f64, bool, bool)> {
     Some((time_fraction(h, m, s), parts.len() == 3, ampm.is_some()))
 }
 
-fn parse_date(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, &'static str)> {
+fn parse_date(t: &str, sys: DateSystem, region: &Region, entry: Entry) -> Option<(f64, &'static str)> {
     let t = t.trim().trim_end_matches(',');
     let num = |s: &str| {
         let s = s.trim();
@@ -447,20 +454,36 @@ fn parse_date(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, &'stati
         DateOrder::Dmy => (second, first),
         DateOrder::Mdy | DateOrder::Ymd => (first, second),
     };
-    // ISO yyyy-mm-dd or yyyy/mm/dd
+    // Keep a month's abbreviation period when another separator follows it
+    // (4-janv.-26) or it ends the date (4-janv.). A numeric dot still separates fields.
     let seps: &[char] = &['/', '-', '.'];
-    let parts: Vec<&str> = t.split(seps).collect();
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (at, separator) in t.match_indices(seps) {
+        let next = at + separator.len();
+        if separator == "." && (next == t.len() || t.get(next..)?.starts_with(seps)) && t.get(start..at)?.ends_with(char::is_alphabetic) {
+            continue;
+        }
+        parts.push(t.get(start..at)?);
+        start = next;
+    }
+    parts.push(t.get(start..)?);
+    let short_date = entry.formats(region).short_date;
     if parts.len() == 3 {
         let (a, b, c) = (parts[0].trim(), parts[1].trim(), parts[2].trim());
         if (a.len() == 4 || region.date_order == DateOrder::Ymd)
             && let (Some(y), Some(m), Some(d)) = (year(a), num(b), num(c))
         {
-            let format = if a.len() == 4 && (region.date_order != DateOrder::Ymd || t.contains('-')) { "yyyy-mm-dd" } else { region.short_date };
+            let local_separator = match entry {
+                Entry::Cell => !t.contains('-'),
+                Entry::Formula => region.date_sep != '-' && t.contains(region.date_sep),
+            };
+            let format = if a.len() == 4 && (region.date_order != DateOrder::Ymd || !local_separator) { "yyyy-mm-dd" } else { short_date };
             return valid_ymd(sys, y, m, d).map(|s| (s, format));
         }
         if let (Some(m), Some(d), Some(y)) = (num(a), num(b), year(c)) {
             let (m, d) = month_day(m, d);
-            return valid_ymd(sys, y, m, d).map(|s| (s, region.short_date));
+            return valid_ymd(sys, y, m, d).map(|s| (s, short_date));
         }
         // 4-Mar-2026
         if let (Some(d), Some(m), Some(y)) = (num(a), month_from_name(b, region), year(c)) {
@@ -530,7 +553,7 @@ pub fn current_year() -> i64 {
     2026
 }
 
-fn parse_datetime(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Option<&'static str>)> {
+fn parse_datetime(t: &str, sys: DateSystem, region: &Region, entry: Entry) -> Option<(f64, Option<&'static str>)> {
     if let Some((tf, secs, ampm)) = parse_time(t, region) {
         let f = match (secs, ampm) {
             // 24 hours or more: elapsed hours, so 25:00 shows as 25:00:00, not 1:00.
@@ -542,7 +565,7 @@ fn parse_datetime(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Opt
         };
         return Some((tf, Some(f)));
     }
-    if let Some((d, f)) = parse_date(t, sys, region) {
+    if let Some((d, f)) = parse_date(t, sys, region, entry) {
         return Some((d, Some(f)));
     }
     // date + time: split at the last space(s) before a time-looking tail. Only splits where the
@@ -554,8 +577,8 @@ fn parse_datetime(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Opt
         if b.len() > 36 || !b.contains(':') {
             continue;
         }
-        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys, region)), parse_time(b, region)) {
-            return Some((d + tf, Some(region.datetime)));
+        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys, region, entry)), parse_time(b, region)) {
+            return Some((d + tf, Some(entry.formats(region).datetime)));
         }
     }
     None
