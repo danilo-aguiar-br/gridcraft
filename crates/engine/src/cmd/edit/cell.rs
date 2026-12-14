@@ -18,6 +18,26 @@ pub(crate) fn is_formula_input(input: &str) -> bool {
     gridcraft_core::parse::starts_formula(input)
 }
 
+/// Parse a typed constant using the destination's format, without modifying the workbook.
+pub(crate) fn typed_constant(input: &str, wb: &gridcraft_model::Workbook, style: StyleId) -> gridcraft_core::parse::Parsed {
+    let format = wb.styles.get(style).num_fmt.as_str();
+    if format == "@" && !input.is_empty() {
+        return gridcraft_core::parse::Parsed { value: gridcraft_core::cap_value(Value::text(input)), format: None };
+    }
+    let mut parsed = gridcraft_core::parse::parse_input_in(input, wb.date_system, wb.region);
+    parsed.value = gridcraft_core::cap_value(parsed.value);
+    // Percentage cells treat bare amounts of at least one as percentages, smaller ones as fractions.
+    if parsed.format.is_none()
+        && !input.contains('%')
+        && format.ends_with('%')
+        && let Value::Number(n) = parsed.value
+        && n.abs() >= 1.0
+    {
+        parsed.value = Value::Number(n / 100.0);
+    }
+    parsed
+}
+
 /// Like is_formula_input, with numbers read in the workbook region: a negative amount in the
 /// region currency, typed in pt-BR, is a number and not a formula.
 pub(crate) fn is_formula_input_in(input: &str, sys: gridcraft_core::DateSystem, region: &gridcraft_core::Region) -> bool {
@@ -36,7 +56,7 @@ pub(crate) fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut gri
     }
     let fmt_is_text = wb.styles.get(style).num_fmt.as_str() == "@";
     if fmt_is_text {
-        return Ok(Some(Cell { value: gridcraft_core::cap_value(Value::text(input)), formula: None, style, py: None }));
+        return Ok(Some(Cell { value: typed_constant(input, wb, style).value, formula: None, style, py: None }));
     }
     let is_formula = is_formula_input_in(input, wb.date_system, wb.region);
     if is_formula && gridcraft_model::python::is_py_formula(input) {
@@ -79,20 +99,7 @@ pub(crate) fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut gri
         }
         return Ok(Some(cell));
     }
-    let region = wb.region;
-    let mut parsed = gridcraft_core::parse::parse_input_in(input, wb.date_system, region);
-    // Excel cuts typed text to 32,767 characters (after any leading apostrophe is dropped).
-    parsed.value = gridcraft_core::cap_value(parsed.value);
-    // Like Excel's automatic percent entry: a bare number of 1 or more typed into a cell already
-    // formatted as a percentage is a percent (3 -> 3%); smaller numbers are taken as fractions.
-    if parsed.format.is_none()
-        && !input.contains('%')
-        && wb.styles.get(style).num_fmt.as_str().ends_with('%')
-        && let Value::Number(n) = parsed.value
-        && n.abs() >= 1.0
-    {
-        parsed.value = Value::Number(n / 100.0);
-    }
+    let parsed = typed_constant(input, wb, style);
     let mut style = style;
     if let Some(code) = parsed.format {
         let cur = wb.styles.get(style).num_fmt.as_str().to_string();
