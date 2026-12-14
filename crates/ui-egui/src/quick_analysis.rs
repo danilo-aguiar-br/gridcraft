@@ -139,9 +139,8 @@ pub fn tiles(tab: Tab, range: &str, sheet_name: &str, by_rows: bool) -> Vec<Tile
     }
 }
 
-/// Ctrl+Q and the `ui.quickAnalysis` command: opens the popup for the selection (or closes it).
-/// Errors for a single cell, where there is nothing to analyse.
-pub fn toggle(app: &mut SheetApp, on: Option<bool>) -> Result<Json, String> {
+/// Share the target check between command discovery and execution.
+pub(crate) fn target(app: &SheetApp, on: Option<bool>) -> Result<Option<(u64, RangeRef)>, String> {
     let d = app.session.active().ok_or("no workbook open")?;
     if d.selection.ranges.len() > 1 {
         return Err("Quick Analysis works on one block of cells; select a single contiguous range.".into());
@@ -150,11 +149,19 @@ pub fn toggle(app: &mut SheetApp, on: Option<bool>) -> Result<Json, String> {
     let sheet = d.wb.active().map_or(0, |s| s.uid.get());
     let want = on.unwrap_or(app.grid.quick_analysis.open.is_none());
     if !want {
-        app.grid.quick_analysis.open = None;
-    } else if sel.is_single() {
+        return Ok(None);
+    }
+    if sel.is_single() {
         return Err("Select at least two cells to use Quick Analysis.".into());
-    } else {
-        app.grid.quick_analysis.open = Some((sheet, sel));
+    }
+    Ok(Some((sheet, sel)))
+}
+
+/// Ctrl+Q and the `ui.quickAnalysis` command: opens the popup for the selection (or closes it).
+/// Errors for a single cell, where there is nothing to analyse.
+pub fn toggle(app: &mut SheetApp, on: Option<bool>) -> Result<Json, String> {
+    app.grid.quick_analysis.open = target(app, on)?;
+    if app.grid.quick_analysis.open.is_some() {
         app.grid.quick_analysis.focus_first_tile = true;
     }
     Ok(json!({"open": app.grid.quick_analysis.open.is_some()}))
