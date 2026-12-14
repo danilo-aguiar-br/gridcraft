@@ -206,7 +206,7 @@ impl SheetApp {
     /// Hands the workbook, encoded as `format`, to the browser.
     pub(crate) fn download_workbook(&mut self, format: &str) -> bool {
         self.store_view_state();
-        let params = self.in_session_region(json!({"format": format}));
+        let params = self.with_file_region(json!({"format": format}), false);
         match self.run("file.saveBytes", params) {
             Ok(r) => {
                 if let Some(dl) = &self.services.download

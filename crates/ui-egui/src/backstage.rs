@@ -784,7 +784,7 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
         let Some(path) = pick(&format!("{stem}.{fmt}")) else { return false };
         // The picker may suggest a workbook extension; the export writes the chosen format.
         let path = std::path::Path::new(&path).with_extension(fmt).to_string_lossy().into_owned();
-        let params = app.in_session_region(json!({"path": path}));
+        let params = app.with_file_region(json!({"path": path}), false);
         // Like a save, an export that would lose something (the password) asks first.
         if app.hold_save(crate::state::SaveRequest::Command { id: id.into(), params: params.clone() }) {
             return true;
