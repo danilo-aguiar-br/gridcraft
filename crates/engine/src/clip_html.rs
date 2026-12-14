@@ -371,6 +371,23 @@ pub(crate) fn source_format(shown: &str, n: f64, region: &gridcraft_core::Region
                 return None;
             });
         }
+        if r.grouping == gridcraft_core::region::Grouping::Indian && digits.contains(',') {
+            // Validate before mapping the Indian integer to the renderer's three-digit groups.
+            let integer = digits.split_once('.').map_or(digits.as_str(), |(integer, _)| integer);
+            let mut groups = integer.split(',');
+            if !(1..=2).contains(&groups.next()?.len()) || groups.next_back()?.len() != 3 || groups.any(|group| group.len() != 2) {
+                return None;
+            }
+            let plain = integer.replace(',', "");
+            let mut grouped = String::with_capacity(integer.len());
+            for (index, digit) in plain.chars().enumerate() {
+                if index > 0 && (plain.len() - index).is_multiple_of(3) {
+                    grouped.push(',');
+                }
+                grouped.push(digit);
+            }
+            digits.replace_range(..integer.len(), &grouped);
+        }
         canonical.replace_range(start..end, &digits);
         format_for(&canonical, n)
     };

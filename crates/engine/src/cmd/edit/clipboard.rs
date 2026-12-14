@@ -555,8 +555,14 @@ fn numeric_from_html(
     // Only foreign notation can override a parsed number. Local input keeps the destination's
     // conversion, such as entering 3 into a percentage cell as 3%.
     let code = crate::clip_html::source_format(field, n, wb.region, text);
-    if !text && code.is_none() {
-        return;
+    if code.is_none() {
+        // Unrecognised labels can still carry a number. Repeated grouping separators in a
+        // numeric field, however, must reproduce the source before we trust its number.
+        let numeric = field.trim().trim_start_matches(['+', '-']).trim_end_matches('%');
+        let grouped = numeric.matches(',').nth(1).is_some() && numeric.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','));
+        if !text || grouped {
+            return;
+        }
     }
     cell.value = Value::number(n);
     if format == "General"
