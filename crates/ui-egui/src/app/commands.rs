@@ -37,7 +37,10 @@ impl SheetApp {
                     continue;
                 }
                 self.show_window(window);
-                self.settle_drafts()?;
+                if let Err(error) = self.settle_drafts() {
+                    self.session.unhide_window(window);
+                    return Err(error);
+                }
             }
             self.show_window(home);
         }

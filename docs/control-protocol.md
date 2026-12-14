@@ -89,6 +89,7 @@ connection; nothing sent after it runs. Blank lines are skipped.
 | `app.open` / `app.save` / `app.quit` | `{path, password?}` / `{path?}` | Files and lifetime. `password` opens a password-protected workbook; without it, such a workbook returns an error (never a dialog) |
 
 Commands that read or write CSV (`file.open`, `file.save`, `file.saveAs`, `file.saveBytes`, `file.exportCsv`, `data.fromTextCsv`, `data.getData`) use canonical en-US numbers and dates unless their params carry `region`, a locale tag such as `"pt-BR"`; an unknown tag is an error.
+For `file.exportCsv` with `values: true`, the region is still validated, but raw values use canonical formatting. For example, `1234.5` remains `1234.5` even with `region: "pt-BR"`.
 
 ### Screenshot budgets
 
