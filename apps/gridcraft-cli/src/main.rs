@@ -232,11 +232,15 @@ fn open(path: &str, region: Option<&'static Region>) -> Result<Session, String> 
     Ok(s)
 }
 
+fn open_in(path: &str, region: Option<&'static Region>) -> Result<Session, String> {
+    open_with_default(path, region, gridcraft_engine::core::region::default_region)
+}
+
 /// Install the effective region before the first calculation, even in manual mode.
 /// Only an explicit region changes CSV input from its canonical en-US default.
-fn open_in(path: &str, region: Option<&'static gridcraft_engine::core::Region>) -> Result<Session, String> {
+fn open_with_default(path: &str, region: Option<&'static Region>, default: fn() -> &'static Region) -> Result<Session, String> {
     let mut s = Session::new();
-    s.set_region(region.unwrap_or_else(gridcraft_engine::core::region::system));
+    s.set_region(region.unwrap_or_else(default));
     let params = match region {
         Some(region) => json!({"path": path, "region": region.tag}),
         None => json!({"path": path}),
@@ -258,7 +262,7 @@ fn command_session(a: &Args) -> Result<Session, String> {
         if a.opt("sample").is_some() {
             return Err("give --in or --sample, not both".into());
         }
-        return open_in(path, a.region()?);
+        return open_with_default(path, a.region()?, gridcraft_engine::core::region::system);
     }
     let mut s = Session::new();
     s.set_region(a.region()?.unwrap_or_else(gridcraft_engine::core::region::system));
