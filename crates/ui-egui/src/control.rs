@@ -344,7 +344,8 @@ pub fn handle(app: &mut SheetApp, ctx: &egui::Context, method: &str, p: &Json) -
                 ("app.language.english", "Interface Language: English", ""),
                 ("app.language.japanese", "Interface Language: Japanese", ""),
             ] {
-                v.push(json!({"id": id, "label": label, "params": params, "enabled": true, "ui": true}));
+                let enabled = id != "ui.quickAnalysis" || crate::quick_analysis::target(app, None).is_ok();
+                v.push(json!({"id": id, "label": label, "params": params, "enabled": enabled, "ui": true}));
             }
             ok(Json::Array(filter_commands(v, s("search"))))
         }
