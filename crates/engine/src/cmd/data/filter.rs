@@ -196,7 +196,7 @@ pub(super) fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
             // Numeric JSON and XLSX use canonical separators. A typed number may also match a literal text cell.
             if matches!(value, Some(Json::String(_)))
                 && matches!(op, "=" | "<>" | "<" | "<=" | ">" | ">=")
-                && let Some(n) = gridcraft_core::parse::parse_number_text_in_region(&text, wb.date_system, wb.region)
+                && let Some(n) = gridcraft_core::parse::parse_number_text_in_region(&text, wb.date_system, wb.input_region())
             {
                 let canonical = crate::cmd::edit::json_to_input(&json!(n));
                 if matches!(op, "=" | "<>") && text != canonical {

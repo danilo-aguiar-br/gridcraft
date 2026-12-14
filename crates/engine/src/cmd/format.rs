@@ -737,7 +737,7 @@ pub fn format_code_for(name: &str) -> &str {
 }
 
 fn number_format(s: &mut Session, p: &Json) -> Result<Json> {
-    let region = s.doc()?.wb.region;
+    let region = s.doc()?.wb.input_region();
     // A `code` is typed with the region's separators (`#.##0,00` in pt-BR) and is stored once in
     // its canonical en-US spelling. A ribbon `format` name already maps to a canonical code, and
     // rewriting it here would turn `#,##0.00` into `#,##0,00` in pt-BR.

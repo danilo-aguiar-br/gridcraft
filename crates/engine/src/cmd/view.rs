@@ -206,14 +206,21 @@ fn check_region_change(s: &Session, id: &str) -> Result<()> {
     Ok(())
 }
 
+fn date_region_tag(p: &Json) -> Result<Option<&str>> {
+    match p.get("region") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(tag)) => Ok(Some(tag)),
+        _ => Err(bad("app.region", "`region` must be a tag such as \"pt-BR\"")),
+    }
+}
+
 /// Sets or reports the formula date-text region; never opens a dialog.
 fn region(s: &mut Session, p: &Json) -> Result<Json> {
-    let r = match str_param(p, "region") {
+    let r = match date_region_tag(p)? {
         Some(tag) => {
             check_region_change(s, "app.region")?;
             s.set_region(tag)?
         }
-        None if p.get("region").is_some_and(|v| !v.is_null()) => return Err(bad("app.region", "`region` must be a tag such as \"pt-BR\"")),
         None => s.region(),
     };
     let order = match r.date_order {
@@ -233,7 +240,7 @@ fn region(s: &mut Session, p: &Json) -> Result<Json> {
     }))
 }
 
-fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
+fn input_region(p: &Json) -> Result<&'static gridcraft_core::Region> {
     let tag = p.get("region").or_else(|| p.get("tag")).and_then(Json::as_str).unwrap_or("");
     let region = if tag.eq_ignore_ascii_case("auto") {
         gridcraft_core::region::system()
@@ -243,6 +250,27 @@ fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
             bad("app.region.set", format!("unknown region {tag:?} (use auto or one of {})", known.join(", ")))
         })?
     };
+    Ok(region)
+}
+
+/// Validate before the UI commits a pending edit. Queries leave drafts untouched.
+pub fn region_change_requested(s: &Session, id: &str, p: &Json) -> Result<bool> {
+    match id {
+        "app.region.set" => {
+            input_region(p)?;
+        }
+        "app.region" => {
+            let Some(tag) = date_region_tag(p)? else { return Ok(false) };
+            crate::find_region(tag)?;
+        }
+        _ => return Ok(false),
+    }
+    check_region_change(s, id)?;
+    Ok(true)
+}
+
+fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
+    let region = input_region(p)?;
     check_region_change(s, "app.region.set")?;
     s.set_region(region);
     Ok(json!({"region": region.tag}))

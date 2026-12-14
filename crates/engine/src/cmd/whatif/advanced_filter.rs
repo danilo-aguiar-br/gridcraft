@@ -204,7 +204,7 @@ pub(super) fn advanced_filter(s: &mut Session, p: &Json) -> Result<Json> {
                     let at = CellRef::new(row, list.start.col + off);
                     let v = sh.value(at);
                     let text = crate::display::cell_text(wb, sh, at);
-                    criterion_matches_in(&v, &text, crit, wb.date_system, wb.region)
+                    criterion_matches_in(&v, &text, crit, wb.date_system, wb.input_region())
                 }
                 Cond::Computed(e, at) => {
                     let shifted = shift_computed_criterion(wb, si, &sh.name, e.clone(), row as i64 - first_data as i64);

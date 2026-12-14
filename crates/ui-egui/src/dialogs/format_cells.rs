@@ -32,7 +32,7 @@ pub(super) fn format_cells(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog
     let sample = app.session.active().and_then(|doc| doc.wb.active().map(|s| s.value(doc.selection.active))).unwrap_or_default();
     // The style draft keeps the canonical code; the Number tab edits the code in the region's
     // separators in its own draft, converted once from the style when the tab first shows.
-    let region = app.session.active().map(|doc| doc.wb.region).unwrap_or_else(gridcraft_engine::core::region::default_region);
+    let region = app.session.active().map(|doc| doc.wb.input_region()).unwrap_or_else(gridcraft_engine::core::region::default_region);
     match d.tab.as_str() {
         "Number" => {
             let same_region = d.values.get(REGIONAL_CODE_REGION).and_then(serde_json::Value::as_str) == Some(region.tag);

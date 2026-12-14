@@ -300,7 +300,7 @@ pub(super) fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         s.ui_requests.push(crate::UiRequest::Dialog("newFormattingRule".into(), json!({})));
         return ok();
     };
-    let (sys, region) = s.doc().map(|d| (d.wb.date_system, d.wb.region))?;
+    let (sys, region) = s.doc().map(|d| (d.wb.date_system, d.wb.input_region()))?;
     let rule = cf_rule(rule, "home.conditionalFormat", sys, region)?;
     check_cf_rule("home.conditionalFormat", &rule)?;
     edit(s, |cx| {
@@ -366,7 +366,7 @@ pub(super) fn manage_cf(s: &mut Session, p: &Json) -> Result<Json> {
             // A number too large for `usize` on this target names no rule: casting it would
             // wrap to a real index and replace that rule instead of reporting out of range.
             let i = usize::try_from(i).map_err(|_| bad("home.manageRules", format!("no conditional format at index {i}")))?;
-            let (sys, region) = s.doc().map(|d| (d.wb.date_system, d.wb.region))?;
+            let (sys, region) = s.doc().map(|d| (d.wb.date_system, d.wb.input_region()))?;
             let rule = cf_rule(rule, "home.manageRules", sys, region)?;
             check_cf_rule("home.manageRules", &rule)?;
             Some((i, rule))

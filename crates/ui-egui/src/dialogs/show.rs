@@ -20,8 +20,8 @@ use gridcraft_engine::model::PageOrder;
 /// region (`1,234` is 1.234 in pt-BR): the command reads text parameters en-US first, as the
 /// automation interface sends them, so the dialog sends what the user typed as a number.
 fn typed_numbers_in_region(app: &SheetApp, rule: &mut Map<String, Json>) {
-    let region = app.session.region();
-    let sys = app.session.active().map(|doc| doc.wb.date_system).unwrap_or_default();
+    let Some(doc) = app.session.active() else { return };
+    let (sys, region) = (doc.wb.date_system, doc.wb.input_region());
     for key in ["value", "value2"] {
         let typed =
             rule.get(key).and_then(Json::as_str).and_then(|t| gridcraft_engine::core::parse::parse_number_text_in_region(t.trim(), sys, region));

@@ -43,7 +43,7 @@ pub(crate) fn canonical(
     // workbook region's, which is what `cell.set` reads: Spanish formulas in an en-US workbook
     // turn `1,5` into `1.5`. Writing `.` whatever the region would make pt-BR read `1,5` as 1 May.
     if is_number {
-        return Ok(body.trim().replace(locale.decimal_separator(), &wb.region.decimal.to_string()));
+        return Ok(body.trim().replace(locale.decimal_separator(), &wb.input_region().decimal.to_string()));
     }
     Ok(text.to_string())
 }
