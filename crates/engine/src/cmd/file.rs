@@ -18,6 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{force?: bool, document?: bool} (closes the active window, or with `document` the workbook and all its windows; the workbook closes with its last window)", has_doc, close),
         cmd!(noundo "file.exportCsv", "Export as CSV", ["File", "Export"], None, "{path, sheet?, values?: bool} → {path, bytes}: writes the cells as displayed, like Excel's Save As CSV; `values: true` writes raw values instead (full-precision numbers, ISO 8601 dates and times, TRUE/FALSE)", has_doc, |s, p| export(s, p, "csv")),
         cmd!(noundo "file.exportHtml", "Save as Web Page", ["File", "Export"], None, "{path}", has_doc, |s, p| export(s, p, "html")),
+        cmd!(noundo "file.exportSvg", "Export Chart as SVG", ["File", "Export"], None, "{chart?: id, sheet?: name or index, path?: .svg} → {chart, bytes, path or base64}. Omit chart only for a sheet with one chart.", has_doc, export_svg),
         cmd!("file.properties", "Properties", ["File"], None, "{title?, subject?, author?, company?, keywords?, description?}", has_doc, properties),
         cmd!(
             query "file.options",
@@ -265,6 +266,45 @@ fn export(s: &mut Session, p: &Json, ext: &str) -> Result<Json> {
     };
     crate::io::write_file(&target, &bytes)?;
     Ok(json!({"path": target, "bytes": bytes.len()}))
+}
+
+fn export_svg(s: &mut Session, p: &Json) -> Result<Json> {
+    const CMD: &str = "file.exportSvg";
+    let wb = &s.doc()?.wb;
+    let sheet = match p.get("sheet") {
+        None => wb.active_sheet(),
+        Some(v) if v.is_string() || v.as_u64().and_then(|i| usize::try_from(i).ok()).is_some() => target_sheet(s, p)?,
+        _ => return Err(bad(CMD, "expected a sheet name or index")),
+    };
+    let charts = &wb.sheet(sheet).ok_or(EngineError::NoDocument)?.charts;
+    let chart = match (p.get("chart"), charts.as_slice()) {
+        (Some(v), _) => {
+            let id = v.as_u64().and_then(|i| u32::try_from(i).ok()).ok_or_else(|| bad(CMD, "expected a chart id"))?;
+            charts.iter().find(|c| c.id == id).ok_or_else(|| bad(CMD, "no such chart on this sheet"))?
+        }
+        (None, [chart]) => chart,
+        (None, []) => return Err(bad(CMD, "this sheet has no charts")),
+        (None, _) => return Err(bad(CMD, "select a chart or specify its id")),
+    };
+    let path = match p.get("path") {
+        None => None,
+        Some(v) => {
+            let path = v.as_str().ok_or_else(|| bad(CMD, "expected a file path"))?;
+            if !std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) {
+                return Err(bad(CMD, "the file name must end in .svg"));
+            }
+            Some(path)
+        }
+    };
+    let svg = crate::chart_svg::standalone(wb, sheet, chart)?;
+    let mut result = json!({"chart": chart.id, "bytes": svg.len()});
+    if let Some(path) = path {
+        crate::io::write_file(path, svg.as_bytes())?;
+        result["path"] = Json::from(path);
+    } else {
+        result["base64"] = Json::from(crate::io::base64_encode(svg.as_bytes()));
+    }
+    Ok(result)
 }
 
 fn properties(s: &mut Session, p: &Json) -> Result<Json> {

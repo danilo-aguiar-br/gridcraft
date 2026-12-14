@@ -14,6 +14,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("file.exportPdf", "File", "Export", "Export to PDF"),
     ("file.exportCsv", "File", "Export", "CSV"),
     ("file.exportHtml", "File", "Export", "Web Page"),
+    ("file.exportSvg", "File", "Export", "Chart (.svg)"),
     ("file.properties", "File", "Info", "Properties"),
     ("file.options", "File", "Options", "Options"),
     // Home
