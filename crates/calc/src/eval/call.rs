@@ -92,7 +92,7 @@ impl<'h> Evaluator<'h> {
                 let v = self.arg_val(args, 0).unwrap_or_default();
                 let f = self.arg_val(args, 1).unwrap_or_default();
                 let sys = self.host.workbook().date_system;
-                let region = self.host.workbook().region;
+                let region = self.host.workbook().input_region();
                 let one = |v: &Value, f: &Value| -> Value {
                     if let Value::Error(e) = v {
                         return Value::Error(*e);
@@ -227,7 +227,7 @@ impl<'h> Evaluator<'h> {
             return gridcraft_functions::call(spec, &evaluated, &mut context).pipe(Ev::V);
         }
         let wb = self.host.workbook();
-        let index = match index.to_number_region(wb.date_system, wb.region) {
+        let index = match index.to_number_region(wb.date_system, wb.input_region()) {
             Ok(number) => number.trunc() as i64,
             Err(error) => return err(error),
         };

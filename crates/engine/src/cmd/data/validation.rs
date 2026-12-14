@@ -291,7 +291,7 @@ pub fn list_items(wb: &Workbook, sheet: usize, at: CellRef, dv: &Validation) -> 
 /// input is matched against the list.
 fn list_entry(v: &Value, wb: &Workbook) -> String {
     match v {
-        Value::Number(_) if wb.region.decimal != '.' => v.display().replace('.', wb.region.decimal.encode_utf8(&mut [0u8; 4])),
+        Value::Number(_) if wb.input_region().decimal != '.' => v.display().replace('.', wb.input_region().decimal.encode_utf8(&mut [0u8; 4])),
         _ => v.display(),
     }
 }
@@ -549,7 +549,7 @@ fn validate_entry(wb: &Workbook, sheet: usize, at: CellRef, input: &str, stored:
         &entered
     };
     let eval = |f: &str| gridcraft_calc::evaluate(wb, sheet, at, &formula_at(f, first, at));
-    let num = |f: &str| eval(f).to_number_region(wb.date_system, wb.region).ok();
+    let num = |f: &str| eval(f).to_number_region(wb.date_system, wb.input_region()).ok();
     let ok = match dv.kind {
         // The list is the one the dropdown showed before the entry, as in Excel: a source that takes
         // in the cell itself (`=$A1:$A2` on A2:A3 is A2:A3 at A3) doesn't list the value being typed.

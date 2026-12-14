@@ -40,13 +40,13 @@ pub fn number_format(code: &str) -> NumberFormat {
 
 /// Formats a value with a format code, writing separators as the workbook's region does.
 pub fn format(v: &Value, code: &str, wb: &Workbook) -> Formatted {
-    format_value_in(v, &parsed(code), wb.date_system, wb.region)
+    format_value_in(v, &parsed(code), wb.date_system, wb.input_region())
 }
 
 /// Formats a value with a format code written the way `wb`'s region writes it (`#.##0,00` in
 /// `pt-BR`), as the Format Cells field holds it while it is being edited.
 pub fn format_regional(v: &Value, code: &str, wb: &Workbook) -> Formatted {
-    format_value_in(v, &NumberFormat::parse_in(code, wb.region), wb.date_system, wb.region)
+    format_value_in(v, &NumberFormat::parse_in(code, wb.input_region()), wb.date_system, wb.input_region())
 }
 
 /// The format code as `region` writes it (`#.##0,00` in `pt-BR`), for editing.
@@ -101,12 +101,12 @@ pub(crate) fn regional_input(sheet: &Sheet, c: CellRef, region: &gridcraft_core:
 /// `dddd, mmmm d`), an ISO `yyyy-mm-dd` (with `hh:mm:ss` for a time of day; just `hh:mm:ss`
 /// for a time alone) is used instead, and if even that would not read back, the serial.
 pub fn edit_text(wb: &Workbook, sheet: &Sheet, c: CellRef) -> String {
-    let raw = regional_input(sheet, c, wb.region);
+    let raw = regional_input(sheet, c, wb.input_region());
     let Some(cell) = sheet.cell(c) else { return raw };
     if let Value::Text(t) = &cell.value
         && cell.formula.is_none()
         && wb.styles.get(cell.style).num_fmt.as_str() != "@"
-        && text_needs_quote_prefix(t, wb.date_system, wb.region)
+        && text_needs_quote_prefix(t, wb.date_system, wb.input_region())
     {
         return format!("'{raw}");
     }
@@ -120,8 +120,7 @@ pub fn edit_text(wb: &Workbook, sheet: &Sheet, c: CellRef) -> String {
     if !parsed(code).is_date() {
         return regional;
     }
-    let reads_back =
-        |s: &str| matches!(gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.region).value, Value::Number(m) if (m - n).abs() < 1e-9);
+    let reads_back = |s: &str| matches!(gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.input_region()).value, Value::Number(m) if (m - n).abs() < 1e-9);
     let shown = format(&cell.value, code, wb).text;
     if reads_back(&shown) {
         return shown;
@@ -219,7 +218,7 @@ pub fn value_text_as(wb: &Workbook, v: &Value, code: &str) -> String {
 /// shown as General keeps every digit (`124412140710`, not `1.24412E+11`), as [`format_value_full_in`]
 /// writes it. For comparing values, where the display text's rounding would merge two of them.
 pub(crate) fn value_text_full_as(wb: &Workbook, v: &Value, code: &str) -> String {
-    with_fill_space(format_value_full_in(v, &parsed(code), wb.date_system, wb.region))
+    with_fill_space(format_value_full_in(v, &parsed(code), wb.date_system, wb.input_region()))
 }
 
 /// The formatted text with a single space where a `*x` repeat fill would expand.

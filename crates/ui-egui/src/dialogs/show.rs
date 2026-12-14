@@ -18,7 +18,7 @@ use gridcraft_engine::model::PageOrder;
 
 /// Send numbers entered in the session's region as numbers before the command's canonical parser runs.
 fn typed_numbers_in_region(app: &SheetApp, rule: &mut Map<String, Json>, keys: &[&str]) {
-    let region = app.session.region();
+    let region = app.session.active().map_or_else(|| app.session.region(), |doc| doc.wb.input_region());
     let sys = app.session.active().map(|doc| doc.wb.date_system).unwrap_or_default();
     for &key in keys {
         let typed =
@@ -533,16 +533,9 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
         app.message = Some((d.title.clone(), crate::clean_error(&e)));
         confirm = false;
     }
-    if confirm && d.name == "pasteSpecial" {
-        confirm = false;
-        match app.run_dialog_command("edit.pasteSpecial", build_params(&d)) {
-            Ok(_) => open = false,
-            Err(e) => command_error(app, &mut d, e),
-        }
-    }
     if confirm && let Some(cmd) = d.command {
         let params = d.confirmation_params(app);
-        match d.validate_page_setup_target(app).and_then(|()| app.run(cmd, params)) {
+        match d.validate_page_setup_target(app).and_then(|()| app.run_dialog_command(cmd, params)) {
             Ok(r) => {
                 open = false;
                 if d.name == "solver" {

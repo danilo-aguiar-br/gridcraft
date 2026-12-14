@@ -147,7 +147,7 @@ impl<'h> Evaluator<'h> {
             Err(e) => return err(e),
         };
         let two = args.len() == 2;
-        let (sys, region) = (self.host.workbook().date_system, self.host.workbook().region);
+        let (sys, region) = (self.host.workbook().date_system, self.host.workbook().input_region());
         let num = |v: &Option<Value>| v.as_ref().map_or(Ok(0.0), |v| v.to_number_region(sys, region)).map(|n| n.trunc() as i64);
         // Arrays of positions pick a value for each: INDEX(A1:C10,{1;2},{1,3}) is 2×2.
         if let (Some(Value::Array(_)), _) | (_, Some(Value::Array(_))) = (&rows, &cols) {
