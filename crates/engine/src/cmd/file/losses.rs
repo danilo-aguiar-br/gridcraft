@@ -88,7 +88,7 @@ pub fn save_losses(s: &Session, id: &str, p: &Json) -> SaveLosses {
         }
         "file.exportCsv" => return kind_losses(d, Some(FileKind::Csv)),
         "file.exportHtml" => return kind_losses(d, Some(FileKind::Html)),
-        "file.exportPdf" => return password_losses(d),
+        "file.exportPdf" | "file.exportSvg" => return password_losses(d),
         // Printing writes a file only when it is given a path.
         "file.print" if str_param(p, "path").is_some_and(|x| !x.is_empty()) => return password_losses(d),
         "file.print" => return SaveLosses::default(),

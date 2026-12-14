@@ -1,11 +1,11 @@
-//! Charts as inline SVG for Save as Web Page: the chart crate's drawing primitives, text included.
+//! Standalone and inline SVG charts from the chart crate's drawing primitives, text included.
 
 use std::fmt::Write as _;
 
 use gridcraft_chart::{HAlign, Prim, Rgba, VAlign};
 use gridcraft_model::{Chart, Workbook};
 
-use crate::io::esc;
+use crate::io::esc_within;
 
 /// Widest or tallest chart written; larger anchors are clamped.
 const MAX_SIDE: f32 = 16_384.0;
@@ -22,6 +22,19 @@ impl gridcraft_chart::Measure for HelveticaMeasure {
     }
 }
 
+/// A standalone document has the full page budget and must be well-formed XML.
+pub(crate) fn standalone(wb: &Workbook, sheet: usize, chart: &Chart) -> crate::Result<String> {
+    let invalid_size = || crate::EngineError::Other("the chart has invalid dimensions".into());
+    if !chart.anchor.width.is_finite() || !chart.anchor.height.is_finite() {
+        return Err(invalid_size());
+    }
+    let svg = chart_svg(wb, sheet, chart, "", MAX_PAGE_SVG_BYTES)?.ok_or_else(invalid_size)?;
+    if svg.chars().any(|c| !matches!(c, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)) {
+        return Err(crate::EngineError::Other("the chart contains characters not allowed in XML".into()));
+    }
+    Ok(svg)
+}
+
 /// `chart` of sheet `sheet` as an `<svg>` element placed by `style`, `None` for a degenerate size,
 /// or an error for an element longer than `budget` bytes.
 pub(crate) fn chart_svg(wb: &Workbook, sheet: usize, chart: &Chart, style: &str, budget: usize) -> crate::Result<Option<String>> {
@@ -34,7 +47,7 @@ pub(crate) fn chart_svg(wb: &Workbook, sheet: usize, chart: &Chart, style: &str,
     match prims_svg_within(&prims, w, h, style, budget) {
         Some(svg) => Ok(Some(svg)),
         None => Err(crate::EngineError::Other(format!(
-            "the charts would make the web page over {} MiB. Save as .xlsx or PDF instead.",
+            "the chart graphics would exceed the {} MiB SVG limit. Save as .xlsx or PDF instead.",
             MAX_PAGE_SVG_BYTES / (1024 * 1024)
         ))),
     }
@@ -107,7 +120,8 @@ fn prims_svg_within(prims: &[Prim], w: f32, h: f32, style: &str, budget: usize) 
                 if rotation.is_finite() && *rotation != 0.0 {
                     let _ = write!(out, " transform=\"rotate({} {} {})\"", num(rotation.to_degrees()), num(*x), num(*y));
                 }
-                let _ = write!(out, " fill=\"{}\"{}>{}</text>", hex(*color), opacity("fill", *color), esc(text));
+                let escaped = esc_within(text, budget.saturating_sub(out.len()))?;
+                let _ = write!(out, " fill=\"{}\"{}>{escaped}</text>", hex(*color), opacity("fill", *color));
             }
         }
     }

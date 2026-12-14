@@ -759,6 +759,7 @@ fn export(app: &mut SheetApp, ui: &mut Ui, out: &mut Outcome) {
     for (fmt, icon, title, detail) in [
         ("csv", Icon::TextColumns, "CSV (Comma delimited)", "Save the active sheet as comma-separated text."),
         ("html", Icon::Link, "Web Page (.html)", "Save the workbook as a web page."),
+        ("svg", Icon::Chart, "Chart (.svg)", "Save the selected chart or the only chart on the active sheet."),
     ] {
         if action_row(ui, icon, lang.tr(title), lang.tr(detail)).clicked() && export_as(app, fmt) {
             out.close = true;
@@ -766,7 +767,7 @@ fn export(app: &mut SheetApp, ui: &mut Ui, out: &mut Outcome) {
     }
 }
 
-/// Exports the active workbook as `pdf`, `csv` or `html`: through the save picker on the desktop,
+/// Exports a workbook or chart through the save picker on the desktop,
 /// as a browser download on the web. Returns whether a file was written or handed over.
 pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
     if !app.commit_edit(0, 0, false, false) {
@@ -776,15 +777,23 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
         "pdf" => "file.exportPdf",
         "csv" => "file.exportCsv",
         "html" => "file.exportHtml",
+        "svg" => "file.exportSvg",
         _ => return false,
     };
     let title = app.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
     let stem = std::path::Path::new(&title).file_stem().and_then(std::ffi::OsStr::to_str).unwrap_or("Book1").to_string();
+    let mut params = json!({});
+    if fmt == "svg"
+        && let Some(chart) = app.selected_chart()
+    {
+        params["chart"] = json!(chart);
+    }
     if let Some(pick) = &app.services.pick_save {
         let Some(path) = pick(&format!("{stem}.{fmt}")) else { return false };
-        // The picker may suggest a workbook extension; the export writes the chosen format.
-        let path = std::path::Path::new(&path).with_extension(fmt).to_string_lossy().into_owned();
-        let params = app.with_file_region(json!({"path": path}), false);
+        // The SVG picker already filters for a single type. Never redirect its overwrite confirmation.
+        let target = if fmt == "svg" { path } else { std::path::Path::new(&path).with_extension(fmt).to_string_lossy().into_owned() };
+        params["path"] = Json::from(target);
+        params = app.with_file_region(params, false);
         // Like a save, an export that would lose something (the password) asks first.
         if app.hold_save(crate::state::SaveRequest::Command { id: id.into(), params: params.clone() }) {
             return true;
@@ -801,13 +810,12 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
         app.message = Some(("GridCraft".into(), "Exporting needs a file picker, which this window doesn't have.".into()));
         return false;
     }
-    if fmt == "pdf" {
-        // Without a path the PDF comes back as bytes, which `SheetApp::run` hands to the browser.
-        // Like a save, a PDF of a password workbook asks first.
-        if app.hold_save(crate::state::SaveRequest::Command { id: id.into(), params: json!({}) }) {
+    if matches!(fmt, "pdf" | "svg") {
+        // A browser export returns the document as bytes without its password.
+        if app.hold_save(crate::state::SaveRequest::Command { id: id.into(), params: params.clone() }) {
             return true;
         }
-        return match app.run(id, json!({})) {
+        return match app.run(id, params) {
             Ok(_) => true,
             Err(e) => {
                 app.message = Some(("GridCraft".into(), crate::clean_error(&e)));

@@ -132,10 +132,10 @@ impl SheetApp {
         {
             self.selected_object = Some(gridcraft_engine::model::ObjRef::new(gridcraft_engine::model::ObjKind::Chart, chart));
         }
-        if id == "file.exportPdf"
+        if matches!(id, "file.exportPdf" | "file.exportSvg")
             && let Ok(r) = &r
         {
-            self.deliver_pdf(r);
+            self.deliver_export(r, if id == "file.exportSvg" { "svg" } else { "pdf" });
         }
         // The scan stopped at its cell allowance: say that some cells were not checked.
         if id == "data.circleInvalid"
@@ -163,6 +163,10 @@ impl SheetApp {
                 return;
             }
             return self.print_now(params);
+        }
+        if id == "file.exportSvg" && params.as_object().is_some_and(serde_json::Map::is_empty) {
+            backstage::export_as(self, "svg");
+            return;
         }
         // Menu-style Export as PDF with no file named: ask where to save, like Save As does.
         // Programmatic callers use `run` and keep getting the PDF bytes back.
@@ -200,7 +204,7 @@ impl SheetApp {
         };
         // A menu-style save that would lose something asks first; programmatic callers of `run`
         // get `warnings` in the result instead.
-        if matches!(id, "file.save" | "file.saveAs" | "file.exportCsv" | "file.exportHtml" | "file.exportPdf")
+        if matches!(id, "file.save" | "file.saveAs" | "file.exportCsv" | "file.exportHtml" | "file.exportPdf" | "file.exportSvg")
             && self.hold_save(SaveRequest::Command { id: id.into(), params: params.clone() })
         {
             return;

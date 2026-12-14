@@ -281,6 +281,14 @@ fn services() -> Services {
         pick_save: Some(Box::new(|suggested: &str| {
             let path = std::path::Path::new(suggested);
             let stem = path.file_stem().and_then(std::ffi::OsStr::to_str).unwrap_or("Book1").to_string();
+            // A chart export must confirm the actual SVG destination, including any overwrite.
+            if path.extension().and_then(std::ffi::OsStr::to_str) == Some("svg") {
+                return rfd::FileDialog::new()
+                    .set_file_name(format!("{stem}.svg"))
+                    .add_filter("Chart (.svg)", &["svg"])
+                    .save_file()
+                    .and_then(|p| p.to_str().map(str::to_string));
+            }
             // The suggested name's type (an export asks for .pdf, .csv or .html) comes first.
             const TYPES: [(&str, &str); 5] = [
                 ("Excel Workbook (.xlsx)", "xlsx"),

@@ -710,7 +710,7 @@ pub(crate) fn esc(s: &str) -> String {
 }
 
 /// [`esc`], or `None` once the escaped text would pass `limit` bytes (nothing larger is built).
-fn esc_within(s: &str, limit: usize) -> Option<String> {
+pub(crate) fn esc_within(s: &str, limit: usize) -> Option<String> {
     let mut out = String::with_capacity(s.len().min(limit));
     for c in s.chars() {
         match c {

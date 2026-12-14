@@ -90,6 +90,22 @@ connection; nothing sent after it runs. Blank lines are skipped.
 
 Commands that read or write CSV (`file.open`, `file.save`, `file.saveAs`, `file.saveBytes`, `file.exportCsv`, `data.fromTextCsv`, `data.getData`) use canonical en-US numbers and dates unless their params carry `region`, a locale tag such as `"pt-BR"`; an unknown tag is an error.
 
+### Standalone chart SVG
+
+Run `file.exportSvg` through `engine.execute` or the headless CLI. For example,
+`{"command":"file.exportSvg","params":{"sheet":0,"chart":1,"path":"sales.svg"}}`
+exports chart ID 1 on the first sheet. Use the numeric `chart` ID from `insert.chart`.
+Omit `chart` only when that sheet has one chart. `sheet` accepts a name or a zero-based
+index and defaults to the active sheet. File › Export › Chart (.svg) passes the selected
+chart ID when available. Canceling the picker writes nothing.
+
+With a native `.svg` path the reply is `{chart, bytes, path}`. Without `path` the reply is
+`{chart, bytes, base64}`, as used by browser downloads. In both cases `bytes` is the length
+of the UTF-8 SVG before base64 encoding. Export uses the workbook's region and leaves
+its save destination unchanged. Missing or ambiguous charts, invalid IDs, invalid sheets,
+non-SVG paths, invalid chart dimensions or XML characters, and SVG output exceeding the
+shared 64 MiB limit fail before writing. File permissions and write errors are reported.
+
 ### Screenshot budgets
 
 `ui.screenshot` keeps up to four requests outstanding. Each admitted request reserves the largest
