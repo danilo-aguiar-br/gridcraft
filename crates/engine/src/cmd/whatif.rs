@@ -174,7 +174,7 @@ fn json_value(v: &Json, wb: &Workbook) -> Value {
         Json::Bool(b) => Value::Bool(*b),
         Json::Number(n) => n.as_f64().map(Value::number).unwrap_or_default(),
         Json::String(s) if s.is_empty() => Value::Empty,
-        Json::String(s) => gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.region).value,
+        Json::String(s) => gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.input_region()).value,
         other => Value::text(other.to_string()),
     }
 }
@@ -323,7 +323,7 @@ fn goal_seek(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     // Text is the en-US `.` the API sends, or the workbook region's typed form (`12,5` in pt-BR).
     let target = f64_param(p, "to")
-        .or_else(|| str_param(p, "to").and_then(|t| gridcraft_core::parse::parse_number_param(t, d.wb.date_system, d.wb.region)))
+        .or_else(|| str_param(p, "to").and_then(|t| gridcraft_core::parse::parse_number_param(t, d.wb.date_system, d.wb.input_region())))
         .filter(|v| v.is_finite())
         .ok_or_else(|| bad(CMD, "`to` must be a number"))?;
     let has_formula = |si: usize, c: CellRef| d.wb.sheet(si).and_then(|sh| sh.cell(c)).is_some_and(|c| c.formula.is_some());
