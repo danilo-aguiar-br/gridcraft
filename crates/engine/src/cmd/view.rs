@@ -9,6 +9,7 @@ use super::{
     target_range, target_sheet, u32_param,
 };
 
+/// Register view, application-region and page-layout commands with their undo and query behavior.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -86,6 +87,15 @@ pub fn specs() -> Vec<CommandSpec> {
             s.prefs.formula_bar = bool_param(p, "on").unwrap_or(!s.prefs.formula_bar);
             Ok(json!({"on": s.prefs.formula_bar}))
         }),
+        cmd!(
+            noundo "app.region",
+            "Region",
+            [],
+            None,
+            "{region?: locale tag} → {region, name, decimal, group, dateOrder, shortDate, longDate, available}. Sets the date formula region with en-US cell input. Omit region to query. Refresh PivotTables separately.",
+            always,
+            region
+        ),
         cmd!(
             query "view.statusBar",
             "Customize Status Bar",
@@ -182,6 +192,47 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// Both region commands affect the session, including inactive workbooks.
+fn check_region_change(s: &Session, id: &str) -> Result<()> {
+    if s.depth > 1 && (s.documents().len() > 1 || id == "app.region.set") {
+        return Err(EngineError::Disabled(id.into(), "Change the session region outside the script.".into()));
+    }
+    if let Some(debug) = &s.macro_debug
+        && !debug.stepping()
+        && s.documents().iter().any(|d| debug.locks(d.uid))
+    {
+        return Err(EngineError::Disabled(id.into(), crate::macros::debug::BUSY.into()));
+    }
+    Ok(())
+}
+
+/// Sets or reports the formula date-text region; never opens a dialog.
+fn region(s: &mut Session, p: &Json) -> Result<Json> {
+    let r = match str_param(p, "region") {
+        Some(tag) => {
+            check_region_change(s, "app.region")?;
+            s.set_region(tag)?
+        }
+        None if p.get("region").is_some_and(|v| !v.is_null()) => return Err(bad("app.region", "`region` must be a tag such as \"pt-BR\"")),
+        None => s.region(),
+    };
+    let order = match r.date_order {
+        gridcraft_core::region::DateOrder::Mdy => "MDY",
+        gridcraft_core::region::DateOrder::Dmy => "DMY",
+        gridcraft_core::region::DateOrder::Ymd => "YMD",
+    };
+    Ok(json!({
+        "region": r.tag,
+        "name": r.name,
+        "decimal": r.decimal.to_string(),
+        "group": r.group.to_string(),
+        "dateOrder": order,
+        "shortDate": r.short_date,
+        "longDate": r.long_date,
+        "available": gridcraft_core::region::all().iter().map(|r| r.tag).collect::<Vec<_>>(),
+    }))
+}
+
 fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
     let tag = p.get("region").or_else(|| p.get("tag")).and_then(Json::as_str).unwrap_or("");
     let region = if tag.eq_ignore_ascii_case("auto") {
@@ -192,6 +243,7 @@ fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
             bad("app.region.set", format!("unknown region {tag:?} (use auto or one of {})", known.join(", ")))
         })?
     };
+    check_region_change(s, "app.region.set")?;
     s.set_region(region);
     Ok(json!({"region": region.tag}))
 }

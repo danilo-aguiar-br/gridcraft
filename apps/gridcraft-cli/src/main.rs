@@ -15,6 +15,10 @@
 //! gridcraft-cli sandbox-check [--read PATH]... [--exec PATH]... [-- PROGRAM ARGS...]
 //! gridcraft-cli version | --version
 //! ```
+//!
+//! File commands accept a validated region before the first calculation. `run` and `eval`
+//! use the system region unless given an explicit tag.
+//! With `mcp --connect`, set the region when launching the app instead.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -35,6 +39,7 @@ mod check;
 mod sandbox_check;
 
 use gridcraft_engine::Session;
+use gridcraft_engine::core::Region;
 use serde_json::{Value, json};
 
 const USAGE: &str = "usage:
@@ -58,7 +63,11 @@ const USAGE: &str = "usage:
   gridcraft-cli send <port> <method> [json]
   gridcraft-cli sandbox-check [--read PATH]... [--exec PATH]... [-- PROGRAM ARGS...]
                      whether this system confines programs (no program: a confined self-test)
-  gridcraft-cli version";
+  gridcraft-cli version
+
+  File commands (info, convert, eval, cat, check, run, mcp) accept --region TAG.
+  run and eval default to the system region. Use app.region for canonical cell input.
+  For mcp --connect, set --region when launching the app.";
 
 /// stdout went away. A reader that stopped early (a closed pipe) ends the program quietly; any
 /// other write error is reported.
@@ -174,9 +183,15 @@ impl Args {
     fn opt(&self, name: &str) -> Option<&str> {
         self.opts.iter().rev().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
+    /// Report whether a recognized boolean switch was supplied.
     fn has(&self, name: &str) -> bool {
         self.switches.iter().any(|s| s == name)
     }
+    /// Resolves an explicit region tag before opening any workbook.
+    fn region(&self) -> Result<Option<&'static Region>, String> {
+        self.opt("region").map(|tag| gridcraft_engine::find_region(tag).map_err(|e| format!("--region: {e}"))).transpose()
+    }
+    /// Read a required positional argument or return a named usage error.
     fn pos(&self, i: usize, what: &str) -> Result<&str, String> {
         self.positional.get(i).map(String::as_str).ok_or_else(|| format!("missing {what}\n{USAGE}"))
     }
@@ -190,6 +205,7 @@ impl Args {
 
 // ---------------------------------------------------------------- helpers
 
+/// Execute a command headlessly and print any file-opening warnings.
 fn exec(s: &mut Session, id: &str, params: Value) -> Result<Value, String> {
     let r = s.execute_headless(id, params).map_err(|e| e.to_string());
     if matches!(id, "file.open" | "file.save" | "file.saveAs" | "file.saveBytes")
@@ -203,33 +219,47 @@ fn exec(s: &mut Session, id: &str, params: Value) -> Result<Value, String> {
     r
 }
 
-fn open(path: &str) -> Result<Session, String> {
+/// Installs the regional format before a new or loaded workbook can be recalculated.
+fn session(region: Option<&'static Region>) -> Session {
     let mut s = Session::new();
+    if let Some(region) = region {
+        s.prefs.region = region.tag.into();
+    }
+    s
+}
+
+/// Open a workbook after installing the command-line formula region.
+fn open(path: &str, region: Option<&'static Region>) -> Result<Session, String> {
+    let mut s = session(region);
     exec(&mut s, "file.open", json!({"path": path}))?;
     Ok(s)
 }
 
-fn blank() -> Session {
-    let mut s = Session::new();
+/// Create a blank workbook under the selected formula region.
+fn blank(region: Option<&'static Region>) -> Session {
+    let mut s = session(region);
     s.new_workbook();
     s
 }
 
-/// Applies `--region`, or the system locale without it, to the session and its open document;
-/// an unknown tag is an error.
-fn apply_region(s: &mut Session, a: &Args) -> Result<(), String> {
-    let Some(tag) = a.opt("region") else {
-        s.set_region(gridcraft_engine::core::region::system());
-        return Ok(());
-    };
-    let region = gridcraft_engine::core::region::find(tag).ok_or_else(|| {
-        let known: Vec<&str> = gridcraft_engine::core::region::all().iter().map(|r| r.tag).collect();
-        format!("unknown region {tag:?} (use one of {})", known.join(", "))
-    })?;
-    s.set_region(region);
-    Ok(())
+/// Open under the input region selected by run or eval, before the first calculation.
+fn command_session(a: &Args) -> Result<Session, String> {
+    let mut s = Session::new();
+    s.set_region(a.region()?.unwrap_or_else(gridcraft_engine::core::region::system));
+    match (a.opt("in"), a.opt("sample")) {
+        (Some(_), Some(_)) => return Err("give --in or --sample, not both".into()),
+        (Some(path), None) => {
+            exec(&mut s, "file.open", json!({"path": path}))?;
+        }
+        (None, Some(name)) => {
+            exec(&mut s, "file.new", json!({"sample": name}))?;
+        }
+        (None, None) => {
+            s.new_workbook();
+        }
+    }
+    Ok(s)
 }
-
 fn activate_sheet(s: &mut Session, sheet: Option<&str>) -> Result<(), String> {
     if let Some(name) = sheet {
         let p = match name.parse::<u64>() {
@@ -291,11 +321,12 @@ fn csv_field(s: &str, delim: char) -> String {
 
 // ---------------------------------------------------------------- subcommands
 
+/// Inspect a workbook after opening it with the selected formula region.
 fn info(args: &[String]) -> Result<(), String> {
-    let a = Args::parse(args, &[], &["json"])?;
+    let a = Args::parse(args, &["region"], &["json"])?;
     let path = a.pos(0, "<file>")?;
     a.no_extra(1)?;
-    let mut s = open(path)?;
+    let mut s = open(path, a.region()?)?;
     let v = exec(&mut s, "document.inspect", json!({}))?;
     if a.has("json") {
         outln!("{}", pretty(&v));
@@ -332,8 +363,9 @@ fn info(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Convert a workbook to the requested output format using the selected formula region.
 fn convert(args: &[String]) -> Result<(), String> {
-    let a = Args::parse(args, &["sheet"], &[])?;
+    let a = Args::parse(args, &["sheet", "region"], &[])?;
     let input = a.pos(0, "<in>")?;
     let out = a.pos(1, "<out>")?;
     a.no_extra(2)?;
@@ -341,7 +373,7 @@ fn convert(args: &[String]) -> Result<(), String> {
     if !pdf && gridcraft_engine::io::FileKind::from_path(out).is_none() {
         return Err(format!("{out}: unknown output format (use .xlsx, .csv, .tsv, .json, .html or .pdf)"));
     }
-    let mut s = open(input)?;
+    let mut s = open(input, a.region()?)?;
     activate_sheet(&mut s, a.opt("sheet"))?;
     if pdf {
         let result = exec(&mut s, "file.exportPdf", json!({"path": out}))?;
@@ -358,15 +390,12 @@ fn convert(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Evaluate an expression in a blank or imported workbook with optional region and date system.
 fn eval(args: &[String]) -> Result<(), String> {
     let a = Args::parse(args, &["in", "sheet", "cell", "region"], &["json"])?;
     let formula = a.pos(0, "<formula>")?;
     a.no_extra(1)?;
-    let mut s = match a.opt("in") {
-        Some(p) => open(p)?,
-        None => blank(),
-    };
-    apply_region(&mut s, &a)?;
+    let mut s = command_session(&a)?;
     activate_sheet(&mut s, a.opt("sheet"))?;
     let formula = if formula.starts_with('=') { formula.to_string() } else { format!("={formula}") };
     let mut p = json!({"formula": formula});
@@ -429,11 +458,12 @@ fn print_range(s: &mut Session, range: Option<&str>, sheet: Option<&str>, formul
     Ok(())
 }
 
+/// Print a selected range after opening its workbook with the selected formula region.
 fn cat(args: &[String]) -> Result<(), String> {
-    let a = Args::parse(args, &["range", "sheet"], &["formulas", "csv"])?;
+    let a = Args::parse(args, &["range", "sheet", "region"], &["formulas", "csv"])?;
     let path = a.pos(0, "<file>")?;
     a.no_extra(1)?;
-    let mut s = open(path)?;
+    let mut s = open(path, a.region()?)?;
     print_range(&mut s, a.opt("range"), a.opt("sheet"), a.has("formulas"), a.has("csv"))
 }
 
@@ -468,20 +498,11 @@ fn parse_command(text: &str) -> Result<Option<(String, Value)>, String> {
     Ok(Some((id.to_string(), params)))
 }
 
+/// Execute the requested commands and save their workbook with optional regional recalculation.
 fn run(args: &[String]) -> Result<(), String> {
     let a = Args::parse(args, &["in", "sample", "cmd", "script", "out", "print", "sheet", "region"], &["quiet", "csv", "formulas"])?;
     a.no_extra(0)?;
-    let mut s = match (a.opt("in"), a.opt("sample")) {
-        (Some(_), Some(_)) => return Err("give --in or --sample, not both".into()),
-        (Some(p), None) => open(p)?,
-        (None, Some(name)) => {
-            let mut s = Session::new();
-            exec(&mut s, "file.new", json!({"sample": name}))?;
-            s
-        }
-        (None, None) => blank(),
-    };
-    apply_region(&mut s, &a)?;
+    let mut s = command_session(&a)?;
     let quiet = a.has("quiet");
     let mut step = 0usize;
     for (name, value) in &a.opts {
@@ -585,8 +606,11 @@ const CONNECT_DEPRECATED: &str = "gridcraft-cli: --connect is deprecated and wil
 
 /// Validate MCP arguments without opening files, connecting or starting a server.
 fn mcp_args(args: &[String]) -> Result<Args, String> {
-    let a = Args::parse(args, &["connect", "in", "sample", "automation-read-root", "automation-write-root", "when-closed"], &["headless"])?;
+    let a = Args::parse(args, &["connect", "in", "sample", "automation-read-root", "automation-write-root", "when-closed", "region"], &["headless"])?;
     a.no_extra(0)?;
+    if a.opt("region").is_some() && (a.opt("connect").is_some() || a.opt("when-closed").is_some()) {
+        return Err("--region cannot configure a running app; set it when launching the app".into());
+    }
     for option in ["automation-read-root", "automation-write-root"] {
         if a.opts.iter().filter(|(name, _)| name == option).count() > 1 {
             return Err(format!("--{option} may be given only once"));
@@ -621,10 +645,11 @@ fn mcp(args: &[String]) -> Result<(), String> {
     use gridcraft_mcp::agents::{LiveBackend, LiveConfig};
     use gridcraft_mcp::{Backend, Headless, Server};
     let a = mcp_args(args)?;
+    let region = a.region()?;
     let read_root = a.opt("automation-read-root");
     let write_root = a.opt("automation-write-root");
     let roots = gridcraft_engine::file_access::AutomationRoots::new(read_root.map(std::path::Path::new), write_root.map(std::path::Path::new))?;
-    let headless_only = a.has("headless") || a.opt("in").is_some() || a.opt("sample").is_some();
+    let headless_only = region.is_some() || a.has("headless") || a.opt("in").is_some() || a.opt("sample").is_some();
     let settings_dir = gridcraft_mcp::agents::settings_dir();
     let backend: Box<dyn Backend> = match (a.opt("connect"), settings_dir) {
         (Some(c), _) => {
@@ -650,13 +675,13 @@ fn mcp(args: &[String]) -> Result<(), String> {
             // MCP; without them, the --in file the command names is opened before that.
             let open_session = || -> Result<Session, String> {
                 Ok(match (a.opt("in"), a.opt("sample")) {
-                    (Some(p), _) => open(p)?,
+                    (Some(p), _) => open(p, region)?,
                     (None, Some(name)) => {
-                        let mut s = Session::new();
+                        let mut s = session(region);
                         exec(&mut s, "file.new", json!({"sample": name}))?;
                         s
                     }
-                    (None, None) => blank(),
+                    (None, None) => blank(region),
                 })
             };
             let (session, roots) = match roots {
@@ -824,12 +849,53 @@ mod tests {
     }
 
     #[test]
+    /// Accept both region flag forms, canonicalize aliases and reject unsupported tags.
+    fn region_arguments_are_explicit_and_validated() {
+        let args = |values: &[&str]| values.iter().map(|value| value.to_string()).collect::<Vec<_>>();
+        let parse = |values: &[&str]| Args::parse(&args(values), &["region"], &[]);
+        assert_eq!(parse(&[]).unwrap().region().unwrap(), None);
+        assert_eq!(parse(&["--region", "en-GB"]).unwrap().region().unwrap(), Some(gridcraft_engine::find_region("en-GB").unwrap()));
+        assert_eq!(parse(&["--region=en-US"]).unwrap().region().unwrap(), Some(gridcraft_engine::find_region("en-US").unwrap()));
+        assert_eq!(parse(&["--region=ja-JP"]).unwrap().region().unwrap(), Some(gridcraft_engine::find_region("ja-JP").unwrap()));
+        assert!(parse(&["--region"]).is_err());
+        assert!(parse(&["--region=unknown"]).unwrap().region().is_err());
+        assert!(parse(&["--region="]).unwrap().region().is_err());
+        assert!(mcp(&args(&["--connect", "7979", "--region", "en-GB"])).unwrap_err().contains("set it when launching the app"));
+    }
+
+    #[test]
+    /// Ensure regional date text is interpreted correctly on the first calculation.
+    fn blank_session_applies_region_before_creating_the_workbook() {
+        for (tag, date_text) in [("en-GB", "13/01/2026"), ("ja-JP", "26/01/13")] {
+            let region = gridcraft_engine::find_region(tag).unwrap();
+            let mut s = blank(Some(region));
+            assert_eq!(s.doc().unwrap().wb.region, region);
+            assert_eq!(exec(&mut s, "formulas.evaluate", json!({"formula": format!("=DATEVALUE(\"{date_text}\")")})).unwrap(), json!(46035.0));
+        }
+        let mut default = blank(None);
+        assert_eq!(default.doc().unwrap().wb.region.tag, "en-US");
+        assert_eq!(exec(&mut default, "formulas.evaluate", json!({"formula": "=DATEVALUE(\"13/01/2026\")"})).unwrap(), json!({"error": "#VALUE!"}));
+    }
+
+    #[test]
+    /// Keep programmatic numeric and date entry canonical when the formula region changes.
+    fn region_does_not_reinterpret_canonical_command_input() {
+        let mut s = blank(Some(gridcraft_engine::find_region("it-IT").unwrap()));
+        exec(&mut s, "cell.set", json!({"cell": "A1", "input": "1.234"})).unwrap();
+        exec(&mut s, "cell.set", json!({"cell": "A2", "input": "13/01/2026"})).unwrap();
+        assert_eq!(exec(&mut s, "formulas.evaluate", json!({"formula": "=A1"})).unwrap(), json!(1.234));
+        assert_eq!(exec(&mut s, "formulas.evaluate", json!({"formula": "=A2"})).unwrap(), json!("13/01/2026"));
+        assert_eq!(exec(&mut s, "formulas.evaluate", json!({"formula": "=DATEVALUE(A2)"})).unwrap(), json!(46035.0));
+    }
+
+    #[test]
+    /// Preserve workbook hyperlink annotations when converting XLSX to PDF with default CLI options.
     fn convert_xlsx_to_pdf_keeps_links() {
         let dir = std::env::temp_dir().join(format!("gridcraft-cli-pdf-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let input = dir.join("links.xlsx");
         let output = dir.join("links.pdf");
-        let mut s = blank();
+        let mut s = blank(None);
         s.execute("insert.link", json!({"cell": "A1", "target": "https://example.org"})).unwrap();
         let bytes = gridcraft_engine::io::save_file_bytes(&s.doc().unwrap().wb, input.to_str().unwrap()).unwrap();
         gridcraft_engine::io::write_file(input.to_str().unwrap(), &bytes).unwrap();

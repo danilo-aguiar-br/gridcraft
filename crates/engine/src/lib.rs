@@ -400,6 +400,7 @@ impl DocState {
             distinct_disclosed: vec![],
         }
     }
+    /// Report whether the current workbook differs from the last saved snapshot.
     pub fn is_dirty(&self) -> bool {
         !Arc::ptr_eq(&self.wb, &self.saved)
     }
@@ -409,13 +410,15 @@ impl DocState {
     /// are calculated again unless calculation is manual, so a function that reads the workbook's
     /// region gives its result in the new one. The workbook always gets a new `Arc` and the
     /// document a new revision, so caches keyed on either (charts, print preview) see the change.
-    pub(crate) fn adopt_region(&mut self, region: &'static gridcraft_core::Region) {
-        if self.wb.region.tag == region.tag {
+    pub(crate) fn adopt_region(&mut self, region: &'static gridcraft_core::Region, canonical: bool) {
+        if self.wb.region.tag == region.tag && self.wb.canonical_input == canonical {
             return;
         }
         let dirty = self.is_dirty();
+        let before = self.wb.clone();
         let mut wb = (*self.wb).clone();
         wb.region = region;
+        wb.canonical_input = canonical;
         if wb.calc.mode != gridcraft_model::CalcMode::Manual {
             self.calc.recalc_all(&mut wb);
         }
@@ -423,6 +426,11 @@ impl DocState {
         self.revision += 1;
         if !dirty {
             self.saved = self.wb.clone();
+        }
+        for entry in self.undo.iter_mut().chain(&mut self.redo) {
+            if Arc::ptr_eq(&entry.wb, &before) {
+                entry.wb = self.wb.clone();
+            }
         }
     }
     pub fn sheet_index(&self) -> usize {
@@ -482,6 +490,9 @@ pub struct Prefs {
     pub user_dictionary: Vec<String>,
     /// View › Show › Formula Bar (an application option in Excel, not saved in the file).
     pub formula_bar: bool,
+    /// The region used by DATEVALUE and TIMEVALUE, independent of interface language.
+    /// An unknown preference tag reads as en-US; this runtime option is not saved in XLSX.
+    pub region: String,
     /// The statistics the status bar shows for a selection (right-click the status bar).
     pub status_bar: StatusBarStats,
     /// Formulas › Recently Used: the functions most recently entered in a formula, newest first
@@ -510,6 +521,7 @@ impl Default for StatusBarStats {
 }
 
 impl Default for Prefs {
+    /// Start sessions with canonical interface options and the default en-US formula region.
     fn default() -> Self {
         Prefs {
             enter_direction: "down".into(),
@@ -521,6 +533,7 @@ impl Default for Prefs {
             r1c1: false,
             user_dictionary: vec![],
             formula_bar: true,
+            region: gridcraft_core::region::default_region().tag.into(),
             status_bar: StatusBarStats::default(),
             recent_functions: recent::defaults(),
         }
@@ -561,11 +574,12 @@ pub struct Session {
     activation: u64,
     pub clipboard: Option<Clipboard>,
     pub prefs: Prefs,
+    /// Per-launch selection; serialized preferences retain the user's deliberate choice.
+    region_override: Option<&'static gridcraft_core::Region>,
+    /// Running commands' content snapshots, rebound when only their runtime region changes.
+    /// One entry per active execute call; released as that call returns, including on panic.
+    region_frames: Vec<Option<(u64, Arc<Workbook>)>>,
     pub mode: Mode,
-    /// The region new documents are opened in, and that the active document reads typed input
-    /// and writes displayed numbers in: the system's regional settings unless a command, the
-    /// CLI or a front end sets another.
-    region: Option<&'static gridcraft_core::Region>,
     /// Commands run so far, without their passwords ([`cmd::journal_params`]).
     pub journal: Vec<(String, Json)>,
     /// Serialized size of each journal entry, measured once when it is pushed, and their sum.
@@ -627,25 +641,127 @@ pub struct Session {
     pub text_width: Option<TextWidth>,
 }
 
+/// The region a tag names (`pt-BR`, case and `_` insensitive); an error listing the valid tags
+/// when there is none.
+pub fn find_region(tag: &str) -> Result<&'static gridcraft_core::Region> {
+    gridcraft_core::region::find(tag).ok_or_else(|| {
+        let tags: Vec<&str> = gridcraft_core::region::all().iter().map(|r| r.tag).collect();
+        EngineError::Other(format!("unknown region {tag:?} (use one of {})", tags.join(", ")))
+    })
+}
+
+/// A registry entry selects full regional input. A tag selects a persisted formula-only region.
+pub trait RegionSelection {
+    type Output;
+    fn apply(self, session: &mut Session) -> Self::Output;
+}
+
+impl RegionSelection for &'static gridcraft_core::Region {
+    type Output = ();
+    fn apply(self, session: &mut Session) {
+        session.set_region_override(self);
+    }
+}
+
+impl RegionSelection for &str {
+    type Output = Result<&'static gridcraft_core::Region>;
+    fn apply(self, session: &mut Session) -> Self::Output {
+        let region = find_region(self)?;
+        session.region_override = None;
+        session.prefs.region = region.tag.into();
+        session.apply_region();
+        Ok(region)
+    }
+}
+
 impl Session {
+    /// Create an empty session with canonical defaults and no launch override.
     pub fn new() -> Session {
         Session::default()
     }
-    /// The region typed input is read in and displayed values are written in.
+    /// Effective formula region: a launch override, the saved preference, then en-US.
     pub fn region(&self) -> &'static gridcraft_core::Region {
-        self.region.unwrap_or_else(gridcraft_core::region::default_region)
+        self.region_override
+            .unwrap_or_else(|| gridcraft_core::region::find(&self.prefs.region).unwrap_or_else(gridcraft_core::region::default_region))
     }
-    /// Sets the region, applies it to every open document, and opens the next documents in it.
-    pub fn set_region(&mut self, region: &'static gridcraft_core::Region) {
-        self.region = Some(region);
-        for d in &mut self.docs {
-            let before = d.wb.clone();
-            d.adopt_region(region);
-            // The region belongs to the window, not to an edit: an undo group open since before
-            // the change follows it, so ending the group records no step for it and rolling it
-            // back neither undoes the region nor leaves a clean workbook dirty.
-            for g in self.groups.iter_mut().filter(|g| g.doc == d.uid && Arc::ptr_eq(&g.wb, &before)) {
-                g.wb = d.wb.clone();
+    /// Select full regional input with a resolved registry entry, or formula-only dates with a tag.
+    pub fn set_region<R: RegionSelection>(&mut self, selection: R) -> R::Output {
+        selection.apply(self)
+    }
+    fn canonical_input(&self) -> bool {
+        self.region_override.is_none() && self.region().tag != gridcraft_core::region::default_region().tag
+    }
+    pub(crate) fn configure_region(&self, wb: &mut Workbook) {
+        wb.region = self.region();
+        wb.canonical_input = self.canonical_input();
+    }
+    /// Selects a per-launch region without changing serialized preferences.
+    /// A later deliberate [`Session::set_region`] choice replaces this override and is persisted.
+    pub fn set_region_override(&mut self, region: &'static gridcraft_core::Region) {
+        self.region_override = Some(region);
+        self.apply_region();
+    }
+    /// Applies the effective region to every open document after startup or preference changes.
+    pub fn apply_region(&mut self) {
+        let region = self.region();
+        let canonical = self.canonical_input();
+        for doc in &mut self.docs {
+            let before = doc.wb.clone();
+            doc.adopt_region(region, canonical);
+            Self::rebind_region_snapshots(&mut self.groups, &mut self.group_step, &mut self.region_frames, doc.uid, &before, &doc.wb);
+        }
+    }
+    /// Retains group and running-command snapshot identity when only the runtime region changes.
+    /// Matching aliases move together, so a clean group stays clean and a region-only change
+    /// does not manufacture an undo step. Saved content and unrelated history are untouched.
+    fn rebind_region_snapshots(
+        groups: &mut [OpenGroup],
+        step: &mut Option<GroupStep>,
+        frames: &mut [Option<(u64, Arc<Workbook>)>],
+        uid: u64,
+        before: &Arc<Workbook>,
+        after: &Arc<Workbook>,
+    ) {
+        if Arc::ptr_eq(before, after) {
+            return;
+        }
+        for (doc, snapshot) in frames.iter_mut().flatten() {
+            if *doc == uid && Arc::ptr_eq(snapshot, before) {
+                *snapshot = after.clone();
+            }
+        }
+        for group in groups.iter_mut().filter(|g| g.doc == uid) {
+            if Arc::ptr_eq(&group.wb, before) {
+                group.wb = after.clone();
+            }
+            for entry in &mut group.redo {
+                if Arc::ptr_eq(&entry.wb, before) {
+                    entry.wb = after.clone();
+                }
+            }
+        }
+        if let Some(step) = step.as_mut().filter(|s| s.doc == uid && Arc::ptr_eq(&s.after, before)) {
+            step.after = after.clone();
+        }
+    }
+    /// Rebind only aliases of the command's pre-region workbook in its rollback snapshots.
+    /// Snapshots of different content retain their identity and undo/redo save points.
+    fn rebind_command_snapshots(
+        history: &mut Option<(Vec<HistoryEntry>, Vec<HistoryEntry>)>,
+        groups: &mut [(u64, String, Arc<Workbook>, Selection)],
+        before: &Arc<Workbook>,
+        after: &Arc<Workbook>,
+    ) {
+        if let Some((undo, redo)) = history {
+            for entry in undo.iter_mut().chain(redo) {
+                if Arc::ptr_eq(&entry.wb, before) {
+                    entry.wb = after.clone();
+                }
+            }
+        }
+        for (_, _, snapshot, _) in groups {
+            if Arc::ptr_eq(snapshot, before) {
+                *snapshot = after.clone();
             }
         }
     }
@@ -697,7 +813,7 @@ impl Session {
     pub fn add_document(&mut self, mut d: DocState) -> usize {
         // Only when the regions differ does `adopt_region` give the workbook a new `Arc`; a new
         // window in the same region keeps sharing the `Arc` of the window it came from.
-        d.adopt_region(self.region());
+        d.adopt_region(self.region(), self.canonical_input());
         let uid = d.uid;
         self.docs.push(d);
         let w = self.push_window(uid);
@@ -725,6 +841,7 @@ impl Session {
     pub fn new_workbook(&mut self) -> usize {
         let n = (1..).find(|n| !self.docs.iter().any(|d| d.title == format!("Book{n}") && d.path.is_none())).unwrap_or(1);
         let mut wb = Workbook::new();
+        self.configure_region(&mut wb);
         wb.props.author = self.prefs.user_name.clone();
         for _ in 1..self.prefs.sheets_in_new_workbook.clamp(1, 255) {
             let name = wb.next_sheet_name();
@@ -806,7 +923,7 @@ impl Session {
         if locked && !macros::debug::runs_while_locked(id, query) {
             return Err(EngineError::Disabled(id.to_string(), macros::debug::BUSY.into()));
         }
-        let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
+        let mut before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
         // A dry run inside this command that a panic cuts short leaves journaling paused and its
         // touch log open; the panic branch puts both back.
         let paused_before = self.journal_paused;
@@ -819,13 +936,13 @@ impl Session {
         // because a nested `edit.undo` removes entries. A query runs nothing that changes the
         // history (`every_query_leaves_the_history_alone` runs each one), so it needs no
         // copy; front ends run queries all the time.
-        let history_before = before.as_ref().filter(|_| !query).and_then(|(uid, ..)| {
+        let mut history_before = before.as_ref().filter(|_| !query).and_then(|(uid, ..)| {
             #[cfg(test)]
             tests::HISTORY_COPIES.with(|n| n.set(n.get().saturating_add(1)));
             self.docs.iter().find(|d| d.uid == *uid).map(|d| (d.undo.clone(), d.redo.clone()))
         });
         // The groups open on the document before the command (usually none), for the same reason.
-        let groups_before: Vec<(u64, String, Arc<Workbook>, Selection)> = match &before {
+        let mut groups_before: Vec<(u64, String, Arc<Workbook>, Selection)> = match &before {
             Some((uid, ..)) => {
                 self.groups.iter().filter(|g| g.doc == *uid).map(|g| (g.id, g.label.clone(), g.wb.clone(), g.selection.clone())).collect()
             }
@@ -840,9 +957,24 @@ impl Session {
         let requests_before = self.ui_requests.len();
         let marked = doc_uid.zip(start).map(|(uid, (_, len))| (uid, len));
         self.marks.extend(marked);
+        self.region_frames.push(before.as_ref().map(|(uid, wb, _)| (*uid, wb.clone())));
         self.depth = self.depth.saturating_add(1);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (spec.run)(self, &params)));
         self.depth = self.depth.saturating_sub(1);
+        // A failed command's automatic group rollback can also rebind its starting snapshot.
+        // Keep the command frame alive until that rollback has restored the regional content.
+        if matches!(&result, Ok(Err(_))) {
+            self.rollback_groups_from(first_group);
+        }
+        // A nested app.region call only reinterprets the same content. Carry that identity
+        // into this command's before/rollback snapshots instead of recording a false edit.
+        if let (Some((uid, wb, _)), Some(Some((frame_uid, regional)))) = (&mut before, self.region_frames.pop())
+            && *uid == frame_uid
+            && !Arc::ptr_eq(wb, &regional)
+        {
+            Self::rebind_command_snapshots(&mut history_before, &mut groups_before, wb, &regional);
+            *wb = regional;
+        }
         if marked.is_some() {
             self.marks.pop();
         }
@@ -858,6 +990,8 @@ impl Session {
                 // command opened.
                 self.groups.retain(|g| g.id < first_group);
                 let group_open = before.as_ref().is_some_and(|(uid, ..)| self.groups.iter().any(|g| g.doc == *uid));
+                let region = self.region();
+                let canonical = self.canonical_input();
                 if let Some((uid, wb, sel)) = &before
                     && let Some(d) = self.docs.iter_mut().find(|d| d.uid == *uid)
                 {
@@ -877,6 +1011,8 @@ impl Session {
                         push_entry(&mut d.undo, label, wb, &d.wb, selection);
                         d.redo.clear();
                     }
+                    // The application option survives rollback even when content changed first.
+                    d.adopt_region(region, canonical);
                     d.calc.rebuild(&d.wb);
                 }
                 if self.journal_paused != paused_before {
@@ -895,12 +1031,6 @@ impl Session {
                 return Err(EngineError::Internal(id.to_string(), msg));
             }
         };
-        // A command that fails leaves none of its own undo groups open (a `?` between
-        // `group_begin` and `group_end`): each is rolled back as `group_rollback` does. Only a
-        // command that succeeds keeps a group it opened (a debugger's start).
-        if result.is_err() {
-            self.rollback_groups_from(first_group);
-        }
         if spec.journal && result.is_ok() {
             // A command that started recording is not part of the recording; one that stopped it
             // finds no recorder. A menu-style call that only opened a dialog (`file.open` with no
@@ -1139,26 +1269,30 @@ impl Session {
     }
 
     /// Ends an undo group by putting back the workbook, selection, undo and redo history as they
-    /// were when it began.
+    /// were when it began, while retaining the current formula region and save point.
     pub fn group_rollback(&mut self, token: GroupToken) -> Result<()> {
         let g = self.take_group(&token)?;
+        let region = self.region();
+        let canonical = self.canonical_input();
         let Some(d) = self.docs.iter_mut().find(|d| d.uid == g.doc) else { return Ok(()) };
-        if !Arc::ptr_eq(&d.wb, &g.wb) {
-            // The snapshot keeps the region of its time; the window's current one stays.
-            let region = d.wb.region;
-            let restored = Arc::clone(&g.wb);
+        let restored = !Arc::ptr_eq(&d.wb, &g.wb);
+        if restored {
             d.wb = g.wb;
-            d.calc.rebuild(&d.wb);
-            d.adopt_region(region);
-            // An enclosing group that held the restored snapshot follows the adopted copy, as in
-            // `set_region`, so ending it records no step and rolling it back keeps the workbook clean.
-            for o in self.groups.iter_mut().filter(|o| o.doc == d.uid && Arc::ptr_eq(&o.wb, &restored)) {
-                o.wb = d.wb.clone();
-            }
         }
         d.selection = g.selection;
         d.undo.truncate(g.start);
         d.redo = g.redo;
+        let before = d.wb.clone();
+        let recalculated =
+            (d.wb.region.tag != region.tag || d.wb.canonical_input != canonical) && d.wb.calc.mode != gridcraft_model::CalcMode::Manual;
+        d.adopt_region(region, canonical);
+        Self::rebind_region_snapshots(&mut self.groups, &mut self.group_step, &mut self.region_frames, d.uid, &before, &d.wb);
+        // Region recalculation already rebuilds; an unchanged snapshot needs no graph work.
+        if restored && !recalculated {
+            #[cfg(test)]
+            GROUP_ROLLBACK_REBUILDS.with(|count| count.set(count.get() + 1));
+            d.calc.rebuild(&d.wb);
+        }
         d.revision += 1;
         // The steps recorded while the group was open go with their edits (all of them when the
         // recording started inside the group).
@@ -1265,6 +1399,10 @@ pub fn active_sheet(s: &Session) -> Option<&gridcraft_model::Sheet> {
 pub fn cell(r: u32, c: u32) -> CellRef {
     CellRef::new(r, c)
 }
+
+// Observe real rollback rebuild calls without adding production state or timing assertions.
+#[cfg(test)]
+thread_local! { static GROUP_ROLLBACK_REBUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
 #[cfg(test)]
 mod tests;

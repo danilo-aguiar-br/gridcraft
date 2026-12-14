@@ -192,6 +192,7 @@ fn coalesce(cells: &[CellRef]) -> Vec<RangeRef> {
 
 // ---------------------------------------------------------------- history
 
+/// Restore prior content and selection while keeping the active formula region and save-point identity.
 fn undo(s: &mut Session, p: &Json) -> Result<Json> {
     let steps = u32_param(p, "steps").unwrap_or(1).max(1);
     let d = s.doc_mut()?;
@@ -212,12 +213,13 @@ fn undo(s: &mut Session, p: &Json) -> Result<Json> {
     }
     super::extra::keep_watch_list(&now, &mut d.wb);
     super::extra::keep_page_breaks(d, &now);
-    d.adopt_region(now.region);
+    d.adopt_region(now.region, now.canonical_input);
     d.calc.rebuild(&d.wb);
     d.revision += 1;
     Ok(json!({"undone": label}))
 }
 
+/// Reapply undone content while retaining the current formula region and original history labels.
 fn redo(s: &mut Session, p: &Json) -> Result<Json> {
     let steps = u32_param(p, "steps").unwrap_or(1).max(1);
     let d = s.doc_mut()?;
@@ -236,7 +238,7 @@ fn redo(s: &mut Session, p: &Json) -> Result<Json> {
     }
     super::extra::keep_watch_list(&now, &mut d.wb);
     super::extra::keep_page_breaks(d, &now);
-    d.adopt_region(now.region);
+    d.adopt_region(now.region, now.canonical_input);
     d.calc.rebuild(&d.wb);
     d.revision += 1;
     Ok(json!({"redone": label}))

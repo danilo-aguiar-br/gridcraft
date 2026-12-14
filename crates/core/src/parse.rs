@@ -23,7 +23,7 @@ pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
 }
 
 /// Like [`parse_input`], reading numbers, dates and times in `region`
-/// (`1.769,41` is a number in `pt-BR`). Fractions keep their en-US spelling.
+/// (`1.769,41` is a number in `pt-BR`). Mixed fractions read the whole part in the same region.
 pub fn parse_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
     if s.is_empty() {
         return Parsed { value: Value::Empty, format: None };
@@ -45,6 +45,21 @@ pub fn parse_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
         return Parsed { value: Value::number(n), format: f };
     }
     Parsed { value: Value::text(s), format: None }
+}
+
+/// Parse regional formula text with locale-specific currency and built-in date format codes.
+/// Editor input also accepts a dollar prefix and uses the workbook's display formats.
+pub fn parse_formula_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
+    let mut parsed = parse_input_in(s, sys, region);
+    match parsed.format {
+        Some(code) if code == region.short_date => parsed.format = Some("m/d/yyyy"),
+        Some(code) if code == region.datetime => parsed.format = Some("m/d/yyyy h:mm"),
+        Some(code) if region.currency != "$" && (code == DOLLAR_FORMATS.0 || code == DOLLAR_FORMATS.1) => {
+            return Parsed { value: Value::text(s), format: None };
+        }
+        _ => {}
+    }
+    parsed
 }
 
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
@@ -112,7 +127,7 @@ fn parse_numeric(t: &str, sys: DateSystem, region: &Region) -> Option<(f64, Opti
         if after_leading_currency(&inner, region).starts_with(['-', '+', '(']) {
             return None;
         }
-        let r = parse_plain(&inner, region).or_else(|| parse_fraction(&inner).map(|n| (n, Some("# ?/?"))));
+        let r = parse_plain(&inner, region).or_else(|| parse_fraction(&inner, region).map(|n| (n, Some("# ?/?"))));
         return r.map(|(n, f)| (-n, f));
     }
     parse_unparenthesised(t, sys, region)
@@ -125,7 +140,7 @@ fn parse_unparenthesised(t: &str, sys: DateSystem, region: &Region) -> Option<(f
     if let Some(r) = parse_plain(t, region) {
         return Some(r);
     }
-    if let Some(r) = parse_fraction(t) {
+    if let Some(r) = parse_fraction(t, region) {
         return Some((r, Some("# ?/?")));
     }
     if let Some(r) = parse_datetime(t, sys, region) {
@@ -203,6 +218,23 @@ fn currency_formats(symbol: &str, region: &Region) -> (&'static str, &'static st
     if symbol == region.currency { (region.currency_format, region.currency_format_int) } else { DOLLAR_FORMATS }
 }
 
+/// Digit groups of an integer part, accepted when they follow the region's grouping.
+fn groups_ok(groups: &[&str], grouping: Grouping) -> bool {
+    let (Some(first), Some(last)) = (groups.first(), groups.last()) else { return false };
+    if first.is_empty() || first.len() > 3 {
+        return false;
+    }
+    let thousands = groups.iter().skip(1).all(|g| g.len() == 3);
+    match grouping {
+        Grouping::Thousands => thousands,
+        // Indian: 12,34,567. The thousands pattern is read too.
+        Grouping::Indian => {
+            let middle = groups.get(1..groups.len().saturating_sub(1)).unwrap_or(&[]);
+            thousands || (first.len() <= 2 && last.len() == 3 && middle.iter().all(|g| g.len() == 2))
+        }
+    }
+}
+
 /// Signs, currency, thousands separators, percent, exponent. The separators and the currency are
 /// `region`'s: `1.769,41` reads in `pt-BR` and `1,769.41` in `en-US`, `R$ 10` in `pt-BR` and `$10`
 /// everywhere. The format returned is canonical.
@@ -244,15 +276,7 @@ fn parse_plain(t: &str, region: &Region) -> Option<(f64, Option<&'static str>)> 
         // Indian system a last group of three after groups of two (`12,34,567`).
         let (int, frac) = s.split_once('.').map_or((s, None), |(a, b)| (a, Some(b)));
         let groups: Vec<&str> = int.split(',').collect();
-        let (first, rest) = groups.split_first()?;
-        let grouped = match region.grouping {
-            Grouping::Thousands => first.len() <= 3 && rest.iter().all(|g| g.len() == 3),
-            Grouping::Indian => {
-                let (last, middle) = rest.split_last()?;
-                first.len() <= 2 && last.len() == 3 && middle.iter().all(|g| g.len() == 2)
-            }
-        };
-        if first.is_empty() || !grouped {
+        if !groups_ok(&groups, region.grouping) {
             return None;
         }
         let mut d = groups.concat();
@@ -311,11 +335,23 @@ fn plain_number(s: &str, frac: bool) -> Option<f64> {
     s.parse().ok().filter(|x: &f64| x.is_finite())
 }
 
+/// The whole part of a mixed fraction, with the region's separators (`1.000` is a thousand in
+/// de-DE). Regions with a point decimal read it as before.
+fn whole_part(s: &str, r: &Region) -> Option<f64> {
+    if r.decimal == '.' {
+        return plain_number(s, false);
+    }
+    match parse_plain(s, r)? {
+        (n, None | Some("#,##0" | "#,##0.00")) => Some(n),
+        _ => None,
+    }
+}
+
 /// `1/2` (only with a whole part, else it's a date), `1 1/2`, `0 3/4`.
-fn parse_fraction(t: &str) -> Option<f64> {
+fn parse_fraction(t: &str, r: &Region) -> Option<f64> {
     let (whole, frac) = t.split_once(' ')?;
     let neg = whole.starts_with('-');
-    let w = plain_number(whole.trim_start_matches('-'), false)?;
+    let w = whole_part(whole.trim_start_matches('-'), r)?;
     let (a, b) = frac.trim().split_once('/')?;
     let a = plain_number(a, false)?;
     let b = plain_number(b, false)?;
@@ -762,6 +798,239 @@ mod tests {
         // The 1904 system starts after it.
         assert_eq!(parse_input("2/29/1900", DateSystem::D1904).value, Value::text("2/29/1900"));
         assert_eq!(parse_input("2/29/1904", DateSystem::D1904).value, Value::Number(59.0));
+    }
+
+    /// Parse synthetic text in a named registry region using the 1900 date system.
+    fn pin(region: &str, s: &str) -> Parsed {
+        parse_formula_input_in(s, DateSystem::D1900, crate::region::find(region).unwrap())
+    }
+
+    #[test]
+    /// Keep canonical parsing identical when the explicit region is en-US.
+    fn en_us_is_unchanged_by_the_region_parameter() {
+        for s in [
+            "1,234.5",
+            "$3",
+            "3$",
+            "9/25/2026",
+            "25/09/2026",
+            "Sept 25, 2026",
+            "25 de septiembre de 2026",
+            "Mar. 4, 2026",
+            "pm 3:30",
+            "3:30 pm",
+            "1.234,56",
+            "1,5",
+        ] {
+            assert_eq!(pin("en-US", s), p(s), "{s}");
+        }
+        assert_eq!(p("25/09/2026").value, Value::text("25/09/2026"));
+        assert_eq!(p("3$").value, Value::text("3$"));
+        assert_eq!(p("pm 3:30").value, Value::text("pm 3:30"));
+        assert_eq!(p("Mar. 4, 2026").value, Value::text("Mar. 4, 2026"));
+    }
+
+    #[test]
+    /// Interpret decimal and grouping separators according to each decimal-comma region.
+    fn decimal_comma_regions_read_their_numbers() {
+        let n = pin("pt-BR", "1.234,56");
+        assert_eq!(n.value, Value::Number(1234.56));
+        assert_eq!(n.format, Some("#,##0.00"));
+        assert_eq!(pin("pt-BR", "1.234").value, Value::Number(1234.0));
+        assert_eq!(pin("pt-BR", "3,5").value, Value::Number(3.5));
+        assert_eq!(pin("pt-BR", "3,5").format, None);
+        assert_eq!(pin("pt-BR", "12,5%").value, Value::Number(0.125));
+        assert_eq!(pin("pt-BR", "-0,5").value, Value::Number(-0.5));
+        assert_eq!(pin("pt-BR", "1,5e3").value, Value::Number(1500.0));
+        assert_eq!(pin("de-DE", "1,234.5").value, Value::text("1,234.5"));
+        assert_eq!(pin("pt-BR", "1,23,4").value, Value::text("1,23,4"));
+        assert_eq!(pin("de-DE", "12.34").value.as_f64().map(|_| ()), None, "a point is not a decimal in de-DE");
+        // "1.5" is 1 May there, as in Excel, not a number.
+        assert_eq!(pin("fr-FR", "1.5").format, Some("d-mmm"));
+    }
+
+    #[test]
+    /// Apply regional grouping to the whole-number part of mixed fractions.
+    fn mixed_fractions_read_their_whole_part_in_the_region() {
+        assert_eq!(pin("de-DE", "1.000 1/2").value, Value::Number(1000.5));
+        assert_eq!(pin("de-DE", "1,5 1/2").value, Value::Number(2.0));
+        assert_eq!(pin("de-DE", "-2 1/4").value, Value::Number(-2.25));
+        assert_eq!(pin("ru-RU", "1\u{a0}000 1/2").value, Value::Number(1000.5));
+        assert_eq!(pin("en-US", "1 1/2").value, Value::Number(1.5));
+        assert_eq!(pin("de-DE", "1.5 1/2").value, Value::text("1.5 1/2"));
+    }
+
+    #[test]
+    /// Accept interchangeable Unicode spacing characters in space-grouping regions.
+    fn group_separators_that_are_spaces() {
+        assert_eq!(pin("ru-RU", "1\u{a0}234,5").value, Value::Number(1234.5));
+        assert_eq!(pin("ru-RU", "1 234,5").value, Value::Number(1234.5));
+        assert_eq!(pin("fr-FR", "1\u{202f}234").value, Value::Number(1234.0));
+        assert_eq!(pin("cs-CZ", "12\u{a0}345,67").format, Some("#,##0.00"));
+        assert_eq!(pin("ru-RU", "hello world").value, Value::text("hello world"));
+        assert_eq!(pin("fr-FR", "1 234 5").value, Value::text("1 234 5"));
+    }
+
+    /// The updated Region dependency reaches the parser, including both Swiss apostrophes.
+    #[test]
+    fn updated_swiss_regions_parse_grouping_and_dates() {
+        for tag in ["en-CH", "de-CH", "fr-CH", "it-CH"] {
+            for input in ["1'234.50", "1’234.50"] {
+                assert_eq!(pin(tag, input).value, Value::Number(1234.5), "{tag}: {input}");
+            }
+            assert_eq!(pin(tag, "31.12.2026").value, pin("en-US", "2026-12-31").value, "{tag}");
+        }
+        for (tag, expected) in [("fr-LI", "fr-CH"), ("it-LI", "it-CH")] {
+            assert_eq!(crate::region::lookup(tag).tag, expected);
+            let parsed = parse_input_in("1’234.50", DateSystem::D1900, crate::region::lookup(tag));
+            assert_eq!(parsed.value, Value::Number(1234.5), "{tag}");
+        }
+        assert_eq!(pin("nl-NL", "1.234,50").value, Value::Number(1234.5));
+    }
+
+    #[test]
+    /// Read Indian digit grouping without changing the represented number.
+    fn indian_grouping() {
+        assert_eq!(pin("en-IN", "12,34,567.89").value, Value::Number(1234567.89));
+        assert_eq!(pin("en-IN", "1,234,567.89").value, Value::Number(1234567.89));
+        assert_eq!(pin("en-IN", "12,34,56").value, Value::text("12,34,56"));
+        assert_eq!(pin("en-IN", "₹1,00,000").value, Value::Number(100000.0));
+        assert_eq!(pin("en-IN", "₹1,00,000").format, Some("\"₹\"#,##0"));
+    }
+
+    #[test]
+    /// Accept regional currency symbols while retaining canonical currency format codes.
+    fn currency_follows_the_region() {
+        let a = pin("pt-BR", "R$ 3,50");
+        assert_eq!((a.value, a.format), (Value::Number(3.5), Some("\"R$\" #,##0.00")));
+        let b = pin("de-DE", "1.234,50 €");
+        assert_eq!((b.value, b.format), (Value::Number(1234.5), Some("#,##0.00 \"€\"")));
+        assert_eq!(pin("de-DE", "3 €").format, Some("#,##0 \"€\""));
+        assert_eq!(pin("de-DE", "-3 €").value, Value::Number(-3.0));
+        assert_eq!(pin("pt-BR", "$3").value, Value::text("$3"));
+        assert_eq!(pin("en-GB", "£1,200.50").value, Value::Number(1200.5));
+        assert_eq!(pin("cs-CZ", "99\u{a0}Kč").value, Value::Number(99.0));
+        assert_eq!(pin("ja-JP", "¥1,000").value, Value::Number(1000.0));
+    }
+
+    #[test]
+    /// Distinguish MDY, DMY and YMD dates, including two-digit and explicit four-digit years.
+    fn dates_in_the_regions_order() {
+        let d = |r: &str, s: &str| pin(r, s).value;
+        assert_eq!(d("en-GB", "25/09/2026"), Value::Number(46290.0));
+        assert_eq!(d("en-US", "9/25/2026"), Value::Number(46290.0));
+        assert_eq!(d("de-DE", "25.09.2026"), Value::Number(46290.0));
+        assert_eq!(d("pt-BR", "25/09/2026"), Value::Number(46290.0));
+        assert_eq!(d("ru-RU", "25.09.2026"), Value::Number(46290.0));
+        assert_eq!(d("cs-CZ", "25. 9. 2026"), Value::Number(46290.0));
+        assert_eq!(d("ja-JP", "2026/9/25"), Value::Number(46290.0));
+        assert_eq!(d("ko-KR", "2026-09-25"), Value::Number(46290.0));
+        assert_eq!(d("zh-TW", "2026/09/25"), Value::Number(46290.0));
+        assert_eq!(d("en-IN", "25/09/2026"), Value::Number(46290.0));
+        // Day first: 9/25 isn't a date, and 12/1/2026 is 12 January.
+        assert_eq!(d("en-GB", "09/25/2026"), Value::text("09/25/2026"));
+        assert_eq!(d("en-GB", "12/1/2026"), Value::Number(46034.0));
+        assert_eq!(d("en-US", "12/1/2026"), Value::Number(46357.0));
+        // Two-digit years, ISO, impossible dates.
+        assert_eq!(d("en-GB", "25/09/26"), Value::Number(46290.0));
+        assert_eq!(d("en-GB", "2026-09-25"), Value::Number(46290.0));
+        assert_eq!(d("de-DE", "31.04.2026"), Value::text("31.04.2026"));
+        // The format is the system short date (built-in 14), displayed per region.
+        assert_eq!(pin("en-GB", "25/09/2026").format, Some("m/d/yyyy"));
+        assert_eq!(pin("ja-JP", "2026/9/25").format, Some("m/d/yyyy"));
+        assert_eq!(pin("en-GB", "2026-09-25").format, Some("yyyy-mm-dd"));
+        // Day and month of the current year, month and year.
+        assert_eq!(pin("de-DE", "25.9").format, Some("d-mmm"));
+        assert_eq!(pin("en-GB", "9/2026").format, Some("mmm-yy"));
+        assert_eq!(pin("en-GB", "9/2026").value, Value::Number(46266.0));
+        assert_eq!(pin("ja-JP", "2026/9").value, Value::Number(46266.0));
+    }
+
+    #[test]
+    /// Recognize localized month names and connectors in date text.
+    fn month_names_in_local_words() {
+        let d = |r: &str, s: &str| pin(r, s).value;
+        assert_eq!(d("de-DE", "25. September 2026"), Value::Number(46290.0));
+        assert_eq!(d("de-DE", "25-Sep-2026"), Value::Number(46290.0));
+        assert_eq!(d("fr-FR", "25 septembre 2026"), Value::Number(46290.0));
+        assert_eq!(d("fr-FR", "25 SEPT. 2026"), Value::Number(46290.0));
+        assert_eq!(d("es-ES", "25 de septiembre de 2026"), Value::Number(46290.0));
+        assert_eq!(d("pt-BR", "25 de setembro de 2026"), Value::Number(46290.0));
+        assert_eq!(d("it-IT", "25 Settembre 2026"), Value::Number(46290.0));
+        assert_eq!(d("ru-RU", "25 сентября 2026"), Value::Number(46290.0));
+        assert_eq!(d("ru-RU", "25 сентября 2026 г."), Value::Number(46290.0));
+        assert_eq!(d("cs-CZ", "25. září 2026"), Value::Number(46290.0));
+        assert_eq!(d("en-GB", "25 Sept 2026"), Value::Number(46290.0));
+        assert_eq!(d("en-GB", "Sep 25, 2026"), Value::Number(46290.0));
+        assert_eq!(d("de-DE", "25. Sepxx 2026"), Value::text("25. Sepxx 2026"));
+        assert_eq!(pin("de-DE", "25-Sep-2026").format, Some("d-mmm-yy"));
+    }
+
+    #[test]
+    /// Read regional time separators and localized AM/PM markers.
+    fn times_in_the_regions_words() {
+        let d = |r: &str, s: &str| pin(r, s).value;
+        assert_eq!(d("de-DE", "15:30"), Value::Number(15.5 / 24.0));
+        assert_eq!(d("de-DE", "3:30 PM"), Value::Number(15.5 / 24.0));
+        assert_eq!(d("ja-JP", "午後3:30"), Value::Number(15.5 / 24.0));
+        assert_eq!(d("ja-JP", "午後 3:30"), Value::Number(15.5 / 24.0));
+        assert_eq!(d("ko-KR", "오후 3:30"), Value::Number(15.5 / 24.0));
+        assert_eq!(d("zh-CN", "上午12:00"), Value::Number(0.0));
+        assert_eq!(d("es-ES", "3:30 p. m."), Value::Number(15.5 / 24.0));
+        assert_eq!(d("cs-CZ", "3:30 odp."), Value::Number(15.5 / 24.0));
+        assert_eq!(pin("de-DE", "10:30:15,5").value, Value::Number(time_fraction(10.0, 30.0, 15.5)));
+        assert_eq!(d("de-DE", "25.09.2026 15:30"), Value::Number(46290.0 + 15.5 / 24.0));
+        assert_eq!(d("ja-JP", "2026/9/25 午後3:30"), Value::Number(46290.0 + 15.5 / 24.0));
+        assert_eq!(pin("de-DE", "25.09.2026 15:30").format, Some("m/d/yyyy h:mm"));
+        assert_eq!(pin("ja-JP", "午後3:30").format, Some("h:mm AM/PM"));
+    }
+
+    #[test]
+    /// Keep malformed, oversized and non-finite input bounded and non-panicking in every registry region.
+    fn hostile_input_never_panics_in_any_region() {
+        let nasty = [
+            "",
+            " ",
+            "-",
+            "()",
+            "(",
+            "€",
+            "R$",
+            "%",
+            "1,",
+            ",1",
+            "1,,2",
+            ".",
+            "..",
+            "////",
+            "a/b/c",
+            "2026//",
+            "9999999999999999999/1/1",
+            "1e999",
+            "\u{0}",
+            "٣٫٥",
+            "1\u{a0}",
+            "午後",
+            "午後:",
+            "::",
+            ":",
+            "p",
+            "a",
+            "de de de",
+            "г.",
+            "25. 25. 25.",
+            "1.2.3.4.5",
+            "🙂/🙂/🙂",
+            "-€",
+            "€-",
+            "1 e 3",
+        ];
+        for r in crate::region::all() {
+            for s in nasty {
+                let _ = parse_input_in(s, DateSystem::D1900, r);
+                let _ = parse_input_in(s, DateSystem::D1904, r);
+            }
+        }
     }
 
     #[test]

@@ -40,13 +40,13 @@ pub fn number_format(code: &str) -> NumberFormat {
 
 /// Formats a value with a format code, writing separators as the workbook's region does.
 pub fn format(v: &Value, code: &str, wb: &Workbook) -> Formatted {
-    format_value_in(v, &parsed(code), wb.date_system, wb.region)
+    format_value_in(v, &parsed(code), wb.date_system, wb.input_region())
 }
 
 /// Formats a value with a format code written the way `wb`'s region writes it (`#.##0,00` in
 /// `pt-BR`), as the Format Cells field holds it while it is being edited.
 pub fn format_regional(v: &Value, code: &str, wb: &Workbook) -> Formatted {
-    format_value_in(v, &NumberFormat::parse_in(code, wb.region), wb.date_system, wb.region)
+    format_value_in(v, &NumberFormat::parse_in(code, wb.input_region()), wb.date_system, wb.input_region())
 }
 
 /// The format code as `region` writes it (`#.##0,00` in `pt-BR`), for editing.
@@ -94,7 +94,7 @@ pub fn edit_text(wb: &Workbook, sheet: &Sheet, c: CellRef) -> String {
     if let Value::Text(t) = &cell.value
         && cell.formula.is_none()
         && wb.styles.get(cell.style).num_fmt.as_str() != "@"
-        && text_needs_quote_prefix(t, wb.date_system, wb.region)
+        && text_needs_quote_prefix(t, wb.date_system, wb.input_region())
     {
         return format!("'{raw}");
     }
@@ -106,12 +106,11 @@ pub fn edit_text(wb: &Workbook, sheet: &Sheet, c: CellRef) -> String {
     }
     // `raw` writes a constant number with the canonical `.`, while the editor's text is read
     // back in the workbook's region, so it gets the region's decimal (it has no grouping).
-    let regional = if wb.region.decimal == '.' { raw } else { raw.replace('.', &wb.region.decimal.to_string()) };
+    let regional = if wb.input_region().decimal == '.' { raw } else { raw.replace('.', &wb.input_region().decimal.to_string()) };
     if !parsed(code).is_date() {
         return regional;
     }
-    let reads_back =
-        |s: &str| matches!(gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.region).value, Value::Number(m) if (m - n).abs() < 1e-9);
+    let reads_back = |s: &str| matches!(gridcraft_core::parse::parse_input_in(s, wb.date_system, wb.input_region()).value, Value::Number(m) if (m - n).abs() < 1e-9);
     let shown = format(&cell.value, code, wb).text;
     if reads_back(&shown) {
         return shown;
