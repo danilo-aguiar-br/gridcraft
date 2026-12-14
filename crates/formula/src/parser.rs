@@ -636,7 +636,9 @@ impl Parser<'_> {
                 },
                 Tok::Text(s) => Expr::Text(Arc::from(s)),
                 Tok::Bool(b) => Expr::Bool(b),
-                Tok::Word(w) if self.locale != crate::FormulaLocale::En => crate::input::boolean_alias(&w, self.locale)
+                Tok::Word(w) if self.locale != crate::FormulaLocale::En => self
+                    .locale
+                    .boolean_alias(&w)
                     .map(Expr::Bool)
                     .ok_or_else(|| self.err(format!("array constants may only contain constants, found {}", self.typed_last())))?,
                 Tok::Error(e) => Expr::Error(e),

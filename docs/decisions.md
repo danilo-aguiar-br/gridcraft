@@ -17,8 +17,9 @@ locale setting. Formula syntax without a supplied translation table falls back t
 The editor translates to canonical English before engine commands, and translates back only
 for display. API, clipboard and XLSX syntax remain stable. Existing names override aliases.
 
-The revision is based directly on main after #31/#104 and Portuguese interface support (#82)
-merged. Those locales retain their existing formula fallback; this change adds only Spanish.
+The Polish and Brazilian Portuguese interfaces also select their own formula tables. The
+Portuguese table maps localized booleans, errors and structured references at the editor
+boundary. A table header remains `[#Headers]` in files and API calls.
 
 ## Preserve array evaluation when exporting formulas (#64)
 

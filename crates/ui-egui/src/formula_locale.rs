@@ -1,5 +1,6 @@
 //! UI formula syntax boundary. Engine commands, control/API callers and XLSX keep English.
 use crate::i18n::Language;
+use gridcraft_engine::core::Value;
 use gridcraft_engine::formula::{self, FormulaLocale, ParseError};
 use gridcraft_engine::model::Workbook;
 
@@ -38,6 +39,20 @@ pub(crate) fn canonical(
         // Match the engine's existing convenience for missing closing parentheses.
         let expr = formula::parse_closing_parens(body, |text| formula::parse_input(text, locale, known));
         return Ok(format!("={}", formula::print(&expr?)));
+    }
+    if locale == FormulaLocale::Pt
+        && let Some(value) = locale.boolean_alias(body.trim())
+    {
+        // Confirming an existing text cell unchanged must not convert it to a logical value.
+        if let Some(existing) = wb.sheet(sheet).and_then(|sh| sh.cell(cell))
+            && existing.formula.is_none()
+            && existing.py.is_none()
+            && let Value::Text(original) = &existing.value
+            && original.as_ref() == body
+        {
+            return Ok(format!("'{body}"));
+        }
+        return Ok(FormulaLocale::En.boolean_name(value).to_string());
     }
     // A number typed with the formula language's decimal separator is handed on with the
     // workbook region's, which is what `cell.set` reads: Spanish formulas in an en-US workbook
@@ -107,6 +122,18 @@ pub(crate) fn display(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: u
         .map(|body| format!("={body}"))
         .unwrap_or_else(|_| text.to_string());
     hide_udf_prefix(&shown, locale)
+}
+
+/// The grid and formula bar share the same display names for Portuguese values.
+pub(crate) fn value_name(value: &Value, locale: FormulaLocale) -> Option<&'static str> {
+    if locale != FormulaLocale::Pt {
+        return None;
+    }
+    match value {
+        Value::Bool(b) => Some(locale.boolean_name(*b)),
+        Value::Error(error) => Some(locale.error_name(*error)),
+        _ => None,
+    }
 }
 
 const UDF_PREFIX: &str = "_xludf.";

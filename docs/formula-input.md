@@ -1,8 +1,21 @@
 # Formula language
 
-View → Interface language is the existing, persisted language preference. Choose **Español**
-for Spanish formula entry and display. On first run the preference follows the system language.
-English and the other interface languages currently use the English formula table and separators.
+View → Interface language sets the language for formula entry and display. On first run the
+preference follows the system language. **Español**, **Polski** and **Português (Brasil)**
+have localized formulas. Other interfaces use the English table and separators.
+
+## Brazilian Portuguese
+
+`=SOMA(1;2,5)` is stored as `=SUM(1,2.5)` and shown again as `=SOMA(1;2,5)`. Arguments use
+semicolons, decimals use commas and array columns use backslashes. Names such as `MÉDIA`,
+`SE` and `PROCV` are case-insensitive. Functions without a translated name retain the English
+name. Table specifiers are `[#Tudo]`, `[#Dados]`, `[#Cabeçalhos]`, `[#Totais]` and `[#Esta linha]`,
+with a semicolon between parts as in `Tabela1[[#Cabeçalhos];[Qtd]]`.
+
+Typing `VERDADEIRO` or `FALSO` in a General cell enters a logical value. The grid and formula
+bar show localized logical values and errors such as `#N/D`. A text-formatted cell keeps text.
+
+## Spanish
 
 | Spanish | Canonical English |
 | --- | --- |
@@ -21,6 +34,8 @@ and reference unions, and backslashes between array columns (`{1\2;3\4}`). For e
 `=SI(VERDADERO;SUMA(1,5;2,25);0)` evaluates to 3.75. English mode retains comma arguments,
 decimal points and comma array columns; it does not silently translate Spanish aliases.
 
+## Polish
+
 **Polish** (`FormulaLocale::Pl`, selected by the Polish interface language) follows Polish Excel:
 434 Polish function names (`SUMA`, `JEŻELI`, `WYSZUKAJ.PIONOWO`, `X.WYSZUKAJ`…; the other
 functions keep their English names there too, e.g. `MAX`, `COS`, `LET`), `PRAWDA`/`FAŁSZ`, the
@@ -28,6 +43,8 @@ same separators as Spanish, Polish error values (`#DZIEL/0!`, `#N/D`, `#ARG!`, `
 table specifiers with `;` between parts (`Tabela1[[#Nagłówki];[Kwota]]`). English names and
 error values typed in Polish mode are accepted. Cell values (`TRUE`, `#DIV/0!` in the grid) are
 still shown in English, as in Spanish.
+
+## Editor and storage
 
 The cell editor, formula bar, Show Formulas, autocomplete, the Formula ribbon, Insert Function, and argument hints
 use the selected formula language. Common Spanish function help is translated; functions

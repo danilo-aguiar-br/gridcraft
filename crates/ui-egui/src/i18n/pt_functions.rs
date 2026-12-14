@@ -1,7 +1,7 @@
 //! Brazilian Portuguese help for the worksheet functions: descriptions and argument names, keyed
 //! by the English text of the function catalog and sorted by it (lookups binary-search). Literal
 //! formula tokens in descriptions (function names, TRUE/FALSE, error values) keep their canonical
-//! spelling, which is how formulas are typed in this language.
+//! spelling so the same help also applies when editing canonical formulas.
 
 /// Function descriptions.
 pub(super) const DESCRIPTIONS: &[(&str, &str)] = &[
