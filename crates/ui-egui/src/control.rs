@@ -286,7 +286,7 @@ pub fn handle(app: &mut SheetApp, ctx: &egui::Context, method: &str, p: &Json) -
             let language_params = format!("{{language: \"auto\"|{}}} (alias: code)", crate::i18n::Language::code_list("|"));
             for (id, label, params) in [
                 ("ui.ribbonTab", "Ribbon Tab", ""),
-                ("app.checkForUpdates", "Check for Updates…", ""),
+                ("app.checkForUpdates", "Check for Updates…", "{} (alias: help.checkForUpdates)"),
                 (
                     "data.fromClipboard",
                     "From Clipboard",
@@ -315,6 +315,10 @@ pub fn handle(app: &mut SheetApp, ctx: &egui::Context, method: &str, p: &Json) -
                 ("ui.window.close", "Close Window", ""),
                 ("ui.window.beginResize", "Resize Window", "{direction: north|south|east|west|northeast|northwest|southeast|southwest}"),
                 ("ui.dialog", "Open Dialog", ""),
+                ("ui.quickAnalysis", "Quick Analysis", "{open?: bool} (toggles without it) → {open}"),
+                ("ui.message.dismiss", "Dismiss Message", "{} → null"),
+                ("ui.notice", "Read Notice", "{} → {text, kind, action} or null"),
+                ("ui.notice.dismiss", "Dismiss Notice", "{} → null"),
                 (
                     "ui.selectionMode",
                     "Extend or Add to Selection",
