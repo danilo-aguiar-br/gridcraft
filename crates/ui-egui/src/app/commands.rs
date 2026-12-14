@@ -30,6 +30,9 @@ impl SheetApp {
     }
 
     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        if self.single_document && (matches!(id, "file.new" | "file.close") || (id == "file.open" && params.get("base64").is_none())) {
+            return Err(self.ui.language.tr("This window edits one workbook: New, Open and Close are not available here.").to_string());
+        }
         let switches_window = matches!(id, "window.activate" | "window.close" | "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
         // Reject invalid requests before committing edits in their original region.

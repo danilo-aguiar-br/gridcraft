@@ -205,6 +205,9 @@ Use `app.region.set` for regional input, display and numeric coercion during the
 The native app initially uses the system region unless a saved choice or launch flag overrides it.
 A script cannot change the region of other open documents.
 
+`cell.get` returns the underlying JSON value in `value` and the displayed text in `text`.
+A JSON number passed to `cell.set` retains its numeric meaning. String input follows the active input region.
+
 ### Native printing
 
 Desktop `engine.commands {"search":"print"}` (and connected MCP `list_commands`)

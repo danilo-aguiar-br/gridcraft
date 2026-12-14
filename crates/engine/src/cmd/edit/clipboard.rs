@@ -496,6 +496,7 @@ pub(super) fn paste_source(s: &Session, p: &Json, transpose: bool) -> Result<Cli
     wb.styles = d.wb.styles.clone();
     wb.date_system = d.wb.date_system;
     wb.region = d.wb.region;
+    wb.canonical_input = d.wb.canonical_input;
     while wb.sheets.len() <= sheet {
         wb.sheets.push(std::sync::Arc::new(gridcraft_model::Sheet::new(format!("Sheet{}", wb.sheets.len() + 1))));
     }
