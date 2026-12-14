@@ -146,7 +146,6 @@ pub(crate) fn target(app: &SheetApp, on: Option<bool>) -> Result<Option<(u64, Ra
         return Err("Quick Analysis works on one block of cells; select a single contiguous range.".into());
     }
     let sel = d.selection.current();
-    let sheet = d.wb.active().map_or(0, |s| s.uid.get());
     let want = on.unwrap_or(app.grid.quick_analysis.open.is_none());
     if !want {
         return Ok(None);
@@ -154,7 +153,11 @@ pub(crate) fn target(app: &SheetApp, on: Option<bool>) -> Result<Option<(u64, Ra
     if sel.is_single() {
         return Err("Select at least two cells to use Quick Analysis.".into());
     }
-    Ok(Some((sheet, sel)))
+    let sheet = d.wb.active().ok_or("no active sheet")?;
+    if blocked(app, sheet) {
+        return Err("Quick Analysis is unavailable in the current view.".into());
+    }
+    Ok(Some((sheet.uid.get(), sel)))
 }
 
 /// Ctrl+Q and the `ui.quickAnalysis` command: opens the popup for the selection (or closes it).
@@ -171,13 +174,14 @@ pub fn toggle(app: &mut SheetApp, on: Option<bool>) -> Result<Json, String> {
 /// an open dialog or menu, and the paged views have no corner to hang them on.
 pub fn is_hidden(app: &SheetApp, geo: &Geo, sh: &Sheet) -> bool {
     let Some(d) = app.session.active() else { return true };
-    d.selection.ranges.len() > 1
-        || d.selection.current().is_single()
-        || app.editor.is_some()
+    d.selection.ranges.len() > 1 || d.selection.current().is_single() || geo.paper.is_some() || blocked(app, sh)
+}
+
+fn blocked(app: &SheetApp, sh: &Sheet) -> bool {
+    app.editor.is_some()
         || app.dialog.is_some()
         || app.text_box_editor.is_some()
         || app.grid.context_menu.is_some()
-        || geo.paper.is_some()
         || sh.view == gridcraft_engine::model::SheetViewMode::PageLayout
 }
 
