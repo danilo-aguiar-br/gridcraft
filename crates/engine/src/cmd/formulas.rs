@@ -1018,7 +1018,7 @@ fn convert_to_number(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     edit(s, |cx| {
-        let region = cx.wb.region;
+        let region = cx.wb.input_region();
         let mut converted = 0;
         for r in &ranges {
             let Some(r) = cx.wb.sheet(sheet).and_then(|sh| sh.used_range()).and_then(|u| r.intersection(&u)) else { continue };

@@ -213,7 +213,7 @@ fn forecast_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(EngineError::Other("The workbook is protected and cannot be changed.".into()));
     }
     let sys = d.wb.date_system;
-    let region = d.wb.region;
+    let region = d.wb.input_region();
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     // A text first cell is the header.
     let header = tcells.first().is_some_and(|c| sh.value(*c).is_text()) || vcells.first().is_some_and(|c| sh.value(*c).is_text());

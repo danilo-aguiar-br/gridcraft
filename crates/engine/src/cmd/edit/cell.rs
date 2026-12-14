@@ -24,7 +24,7 @@ pub(crate) fn typed_constant(input: &str, wb: &gridcraft_model::Workbook, style:
     if format == "@" && !input.is_empty() {
         return gridcraft_core::parse::Parsed { value: gridcraft_core::cap_value(Value::text(input)), format: None };
     }
-    let mut parsed = gridcraft_core::parse::parse_input_in(input, wb.date_system, wb.region);
+    let mut parsed = gridcraft_core::parse::parse_input_in(input, wb.date_system, wb.input_region());
     parsed.value = gridcraft_core::cap_value(parsed.value);
     // Percentage cells treat bare amounts of at least one as percentages, smaller ones as fractions.
     if parsed.format.is_none()
@@ -58,7 +58,7 @@ pub(crate) fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut gri
     if fmt_is_text {
         return Ok(Some(Cell { value: typed_constant(input, wb, style).value, formula: None, style, py: None }));
     }
-    let is_formula = is_formula_input_in(input, wb.date_system, wb.region);
+    let is_formula = is_formula_input_in(input, wb.date_system, wb.input_region());
     if is_formula && gridcraft_model::python::is_py_formula(input) {
         return Err(EngineError::Other(PY_FORMULA.into()));
     }
@@ -151,7 +151,7 @@ pub(super) fn cell_set(s: &mut Session, p: &Json) -> Result<Json> {
         None => s.doc()?.selection.active,
     };
     // Both spellings take a string, number or boolean, as typed (#697).
-    let region = s.doc()?.wb.region;
+    let region = s.doc()?.wb.input_region();
     let input = p
         .get("input")
         .or_else(|| p.get("value"))
@@ -301,7 +301,7 @@ pub(super) fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let start = target_range(s, p)?.start;
     let Some(rows) = p.get("values").and_then(Json::as_array) else { return Err(bad("range.setValues", "missing `values` (array of rows)")) };
-    // A string is run through typed input by default, which reads it with en-US rules: a caller
+    // By default, typed input follows the active input region. With en-US rules, a caller
     // sending "05.04.2026" from a dd.mm.yyyy export got 4 May, and "2.500" became 2.5, in silence
     // (#2255). `parse: false` stores a string as the text it is; numbers, booleans and formulas
     // are unaffected either way.

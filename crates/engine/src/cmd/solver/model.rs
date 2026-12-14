@@ -171,7 +171,7 @@ fn num_text(t: &str) -> Option<f64> {
 /// A number in a `data.solver` param: the en-US `.` the API sends, or the workbook region's
 /// typed form (`12,5` in `pt-BR`). Saved models keep [`num_text`], as their formulas are canonical.
 fn typed_num_text(wb: &Workbook, t: &str) -> Option<f64> {
-    gridcraft_core::parse::parse_number_param(t, wb.date_system, wb.region).filter(|v| v.is_finite())
+    gridcraft_core::parse::parse_number_param(t, wb.date_system, wb.input_region()).filter(|v| v.is_finite())
 }
 
 /// `t` split at the first `pat` outside quoted sheet names: `'A<=B'!$C$1 <= 5` splits at the

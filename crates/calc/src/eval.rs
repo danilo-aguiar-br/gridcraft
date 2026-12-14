@@ -287,6 +287,9 @@ impl Ctx for FnCtx<'_, '_> {
         self.ev.host.workbook().date_system
     }
     fn region(&self) -> &'static gridcraft_core::Region {
+        self.ev.host.workbook().input_region()
+    }
+    fn date_region(&self) -> &'static gridcraft_core::Region {
         self.ev.host.workbook().region
     }
     fn now_serial(&self) -> f64 {
@@ -431,7 +434,7 @@ impl<'h> Evaluator<'h> {
                 let y = self.value(b);
                 self.depth -= 1;
                 let wb = self.host.workbook();
-                let (sys, region) = (wb.date_system, wb.region);
+                let (sys, region) = (wb.date_system, wb.input_region());
                 zip2(&x, &y, |l, r| binary_scalar_snapped(*op, l, r, sys, region))
             }
             _ => self.value(e),
@@ -716,7 +719,7 @@ impl<'h> Evaluator<'h> {
             },
             op == UnOp::Plus,
             sys,
-            self.host.workbook().region,
+            self.host.workbook().input_region(),
         ))
     }
 
@@ -818,7 +821,7 @@ impl<'h> Evaluator<'h> {
                 while let Some((o, r)) = rest.pop() {
                     let y = self.value(r);
                     let wb = self.host.workbook();
-                    acc = binary_values(o, &acc, &y, wb.date_system, wb.region);
+                    acc = binary_values(o, &acc, &y, wb.date_system, wb.input_region());
                 }
                 Ev::V(acc)
             }
@@ -839,7 +842,7 @@ impl<'h> Evaluator<'h> {
             Some(e) => {
                 let v = self.value(e);
                 let wb = self.host.workbook();
-                v.scalar().to_number_region(wb.date_system, wb.region)
+                v.scalar().to_number_region(wb.date_system, wb.input_region())
             }
         }
     }

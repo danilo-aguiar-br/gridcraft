@@ -18,7 +18,7 @@ use gridcraft_engine::model::PageOrder;
 
 /// Send numbers entered in the session's region as numbers before the command's canonical parser runs.
 fn typed_numbers_in_region(app: &SheetApp, rule: &mut Map<String, Json>, keys: &[&str]) {
-    let region = app.session.region();
+    let region = app.session.active().map_or_else(|| app.session.region(), |doc| doc.wb.input_region());
     let sys = app.session.active().map(|doc| doc.wb.date_system).unwrap_or_default();
     for &key in keys {
         let typed =

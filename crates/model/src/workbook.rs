@@ -343,11 +343,12 @@ pub struct Workbook {
     /// `preserved` are relative to. Saving into another folder rewrites them from there. Not in JSON.
     #[serde(skip)]
     pub source_dir: Option<std::path::PathBuf>,
-    /// The region whose formats this workbook is typed and shown in (Options › Region). A runtime
-    /// setting of the application, not of the file: it is not saved, and the engine session sets
-    /// it on every document it holds. en-US until then.
+    /// Region for formula date text. Application options are never workbook properties.
     #[serde(skip, default = "gridcraft_core::region::default_region")]
     pub region: &'static gridcraft_core::Region,
+    /// Formula-only mode leaves typed input and ordinary numeric coercion in en-US.
+    #[serde(skip)]
+    pub canonical_input: bool,
     /// The file this workbook reports as its own, which is what `CELL("filename")` returns.
     /// `None` = no file yet, which Excel reports as an empty string until the workbook has been
     /// saved once. Deliberately separate from `source_dir`: that one names the folder relative
@@ -489,6 +490,11 @@ fn reference_name(formula: &str) -> Option<String> {
 }
 
 impl Workbook {
+    /// The same input convention also formats editor text, so accepting it preserves the value.
+    pub fn input_region(&self) -> &'static gridcraft_core::Region {
+        if self.canonical_input { gridcraft_core::region::default_region() } else { self.region }
+    }
+
     /// Rewrites every reference the workbook holds with `f`, given where each is held, in one
     /// place: cell formulas (keeping their array and spill kind), defined names, conditional
     /// formats and data validation (written for their range's top-left cell, so they move as
@@ -692,6 +698,7 @@ impl Workbook {
             preserved: None,
             source_dir: None,
             region: gridcraft_core::region::default_region(),
+            canonical_input: false,
             source_path: None,
         }
     }

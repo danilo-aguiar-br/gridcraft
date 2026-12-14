@@ -360,7 +360,7 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                             let b = new.value.clone();
                             // Numbers stored as text take part (multiplying by 1 turns them into
                             // numbers); other text and errors stay as they are.
-                            let (sys, region) = (cx.wb.date_system, cx.wb.region);
+                            let (sys, region) = (cx.wb.date_system, cx.wb.input_region());
                             if let (Ok(x), Ok(y)) = (a.to_number_region(sys, region), b.to_number_region(sys, region))
                                 && (a.is_number() || a.is_empty() || a.is_text())
                                 && (b.is_number() || b.is_empty())

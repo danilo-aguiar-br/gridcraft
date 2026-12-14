@@ -9,6 +9,7 @@ use super::{
     target_range, target_sheet, u32_param,
 };
 
+/// Register view, application-region and page-layout commands with their undo and query behavior.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -86,6 +87,15 @@ pub fn specs() -> Vec<CommandSpec> {
             s.prefs.formula_bar = bool_param(p, "on").unwrap_or(!s.prefs.formula_bar);
             Ok(json!({"on": s.prefs.formula_bar}))
         }),
+        cmd!(
+            noundo "app.region",
+            "Region",
+            [],
+            None,
+            "{region?: locale tag} → {region, name, decimal, group, dateOrder, shortDate, longDate, available}. Sets the date formula region with en-US cell input. Omit region to query. Refresh PivotTables separately.",
+            always,
+            region
+        ),
         cmd!(
             query "view.statusBar",
             "Customize Status Bar",
@@ -182,15 +192,77 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
-    let region = Session::region_from_params(p)?.unwrap_or_else(gridcraft_core::region::system);
-    // The command affects inactive documents too. Check every lock before changing any of them.
+/// Both region commands affect the session, including inactive workbooks.
+fn check_region_change(s: &Session, id: &str) -> Result<()> {
+    if s.depth > 1 && (s.documents().len() > 1 || id == "app.region.set") {
+        return Err(EngineError::Disabled(id.into(), "Change the session region outside the script.".into()));
+    }
     if let Some(debug) = &s.macro_debug
         && !debug.stepping()
-        && s.documents().iter().any(|d| d.wb.region.tag != region.tag && debug.locks(d.uid))
+        && s.documents().iter().any(|d| debug.locks(d.uid))
     {
-        return Err(EngineError::Disabled("app.region.set".into(), crate::macros::debug::BUSY.into()));
+        return Err(EngineError::Disabled(id.into(), crate::macros::debug::BUSY.into()));
     }
+    Ok(())
+}
+
+fn date_region_tag(p: &Json) -> Result<Option<&str>> {
+    match p.get("region") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(tag)) => Ok(Some(tag)),
+        _ => Err(bad("app.region", "`region` must be a tag such as \"pt-BR\"")),
+    }
+}
+
+/// Sets or reports the formula date-text region; never opens a dialog.
+fn region(s: &mut Session, p: &Json) -> Result<Json> {
+    let r = match date_region_tag(p)? {
+        Some(tag) => {
+            check_region_change(s, "app.region")?;
+            s.set_region(tag)?
+        }
+        None => s.region(),
+    };
+    let order = match r.date_order {
+        gridcraft_core::region::DateOrder::Mdy => "MDY",
+        gridcraft_core::region::DateOrder::Dmy => "DMY",
+        gridcraft_core::region::DateOrder::Ymd => "YMD",
+    };
+    Ok(json!({
+        "region": r.tag,
+        "name": r.name,
+        "decimal": r.decimal.to_string(),
+        "group": r.group.to_string(),
+        "dateOrder": order,
+        "shortDate": r.short_date,
+        "longDate": r.long_date,
+        "available": gridcraft_core::region::all().iter().map(|r| r.tag).collect::<Vec<_>>(),
+    }))
+}
+
+fn input_region(p: &Json) -> Result<&'static gridcraft_core::Region> {
+    Ok(Session::region_from_params(p)?.unwrap_or_else(gridcraft_core::region::system))
+}
+
+/// Validate before the UI commits a pending edit. Queries leave drafts untouched.
+pub fn region_change_requested(s: &Session, id: &str, p: &Json) -> Result<bool> {
+    match id {
+        "app.region.set" => {
+            input_region(p)?;
+        }
+        "app.region" => {
+            let Some(tag) = date_region_tag(p)? else { return Ok(false) };
+            crate::find_region(tag)?;
+        }
+        _ => return Ok(false),
+    }
+    check_region_change(s, id)?;
+    Ok(true)
+}
+
+fn set_region(s: &mut Session, p: &Json) -> Result<Json> {
+    let region = input_region(p)?;
+    check_region_change(s, "app.region.set")?;
     s.set_region(region);
     Ok(json!({"region": region.tag}))
 }

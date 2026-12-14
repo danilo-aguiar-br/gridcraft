@@ -198,8 +198,8 @@ pub(super) fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
                 && matches!(op, "=" | "<>" | "<" | "<=" | ">" | ">=")
                 // Preserve valid local grouping (1.500 in pt-BR), then try a canonical
                 // decimal before the regional date parser can read 12.5 as 12 May.
-                && let Some(n) = gridcraft_core::parse::number_stored_as_text_in(&text, wb.region)
-                    .or_else(|| gridcraft_core::parse::parse_number_param(&text, wb.date_system, wb.region))
+                && let Some(n) = gridcraft_core::parse::number_stored_as_text_in(&text, wb.input_region())
+                    .or_else(|| gridcraft_core::parse::parse_number_param(&text, wb.date_system, wb.input_region()))
             {
                 let canonical = crate::cmd::edit::json_to_input(&json!(n));
                 if matches!(op, "=" | "<>") && text != canonical {
@@ -422,7 +422,7 @@ struct ChecklistBase {
 
 impl ChecklistBase {
     fn new(wb: &Workbook, sh: &Sheet, c: CellRef, v: &Value, shown: &str, source: Option<&gridcraft_core::Region>) -> Self {
-        let local = regional_base(v, shown, wb.region);
+        let local = regional_base(v, shown, wb.input_region());
         let original = source.filter(|r| matches!(v, Value::Number(_)) && r.tag != wb.region.tag).map(|region| {
             let format = crate::display::parsed(wb.styles.get(sh.style_id(c)).num_fmt.as_str());
             let text = crate::display::with_fill_space(gridcraft_numfmt::format_value_in(v, &format, wb.date_system, region));
@@ -914,7 +914,7 @@ pub fn filter_by_cell_params(wb: &Workbook, sh: &Sheet, c: CellRef, col: &str) -
     let t = display_text(wb, sh, c, &shown);
     let has_visible_formula = sh.show_formulas && visible_formula_text(wb, sh, c).is_some();
     let raw = if has_visible_formula || t.trim().is_empty() { v.display().trim().to_string() } else { t.trim().to_string() };
-    let base = regional_base(&v, &shown, wb.region);
+    let base = regional_base(&v, &shown, wb.input_region());
     let id = cell_identity_token(wb, sh, c, &base, &shown, sh.show_formulas, false);
     json!({"column": col, "values": [raw], "identities": [id], "blanks": false})
 }

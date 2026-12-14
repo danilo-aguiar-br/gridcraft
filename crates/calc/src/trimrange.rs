@@ -67,7 +67,7 @@ impl Evaluator<'_> {
                 Value::Error(e) => Err(e),
                 v => {
                     let wb = self.host.workbook();
-                    mode(v.to_number_region(wb.date_system, wb.region)?)
+                    mode(v.to_number_region(wb.date_system, wb.input_region())?)
                 }
             },
         }

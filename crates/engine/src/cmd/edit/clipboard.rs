@@ -441,7 +441,7 @@ fn numeric_from_html(
     }
     // Only foreign notation can override a parsed number. Local input keeps the destination's
     // conversion, such as entering 3 into a percentage cell as 3%.
-    let code = crate::clip_html::source_format(field, n, wb.region, text);
+    let code = crate::clip_html::source_format(field, n, wb.input_region(), text);
     if !text && code.is_none() {
         return;
     }

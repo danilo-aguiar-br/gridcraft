@@ -33,14 +33,13 @@ impl SheetApp {
         let switches_window = matches!(id, "window.activate" | "window.close" | "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
         // Reject invalid requests before committing edits in their original region.
+        let changing_region = gridcraft_engine::cmd::view::region_change_requested(&self.session, id, &params).map_err(|e| e.to_string())?;
         let requested_region =
             (id == "app.region.set").then(|| gridcraft_engine::Session::region_from_params(&params)).transpose().map_err(|e| e.to_string())?;
-        if id.starts_with("file.") || switches_window || requested_region.is_some() {
+        if id.starts_with("file.") || switches_window || changing_region {
             self.settle_drafts()?;
         }
-        if requested_region.is_some_and(|r| r.unwrap_or_else(gridcraft_engine::core::region::system).tag != self.session.region().tag)
-            && let Some(home) = self.session.active_window()
-        {
+        if changing_region && let Some(home) = self.session.active_window() {
             // The region applies to every workbook. Settle drafts in the old region
             // and keep a refused edit open in its own window.
             while let Some(window) = self.parked_window_with_draft() {
@@ -104,16 +103,14 @@ impl SheetApp {
             }
             params["fitZoomMultiplier"] = json!(f64::from(crate::grid::COMPACT_DISPLAY_SCALE) / f64::from(crate::grid::DISPLAY_SCALE));
         }
-        let previous_region = requested_region.map(|_| self.session.region().tag);
         let r = self.session.run(id, params);
-        if r.is_ok()
-            && let Some(region) = requested_region
-        {
-            // Preserve automatic selection across launches instead of pinning today's region.
-            self.ui.region = region.map(|r| r.tag.to_string());
-            if previous_region.is_some_and(|tag| tag != self.session.region().tag) {
-                self.close_region_filter_menus();
+        if r.is_ok() && changing_region {
+            // An automatic or formula-only selection must not pin the previous input locale.
+            self.ui.region = requested_region.flatten().map(|r| r.tag.to_string());
+            if requested_region.is_some() {
+                self.session.prefs.region = "auto".into();
             }
+            self.close_region_filter_menus();
         }
         if let Some(from) = zoom_from {
             crate::grid::Trace::keep_through_zoom(self, from);
