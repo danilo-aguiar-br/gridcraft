@@ -437,6 +437,14 @@ pub fn write_xlsx_named_with(wb: &Workbook, kind: XlsxKind, book_name: Option<&s
             let _ = write!(core, "<{tag}>{}</{tag}>", esc(v));
         }
     }
+    // Keep the original creation time and record when this copy was saved.
+    let created = crate::passthrough::workbook_elements(wb, "created");
+    if !created.is_empty() {
+        core.push_str(&created);
+        if let Some(now) = w3cdtf_now() {
+            let _ = write!(core, "<dcterms:modified xsi:type=\"dcterms:W3CDTF\">{now}</dcterms:modified>");
+        }
+    }
     core.push_str("</cp:coreProperties>");
     out.part("docProps/core.xml", Some("application/vnd.openxmlformats-package.core-properties+xml"), core.into_bytes());
     let mut app = String::from(XML_DECL);
@@ -652,6 +660,18 @@ fn write_defined_names(wb: &Workbook, kept: &crate::passthrough::WorkbookKept, c
                 abs_range(pa)
             );
         }
+        // Only a worksheet filter needs a hidden range name. Tables store their own filters.
+        if let Some(af) = &sheet.autofilter
+            && !sheet.tables.iter().any(|t| t.range.intersects(&af.range))
+        {
+            let _ = write!(
+                names,
+                "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{}\" hidden=\"1\">{}!{}</definedName>",
+                kept.file_index(i),
+                esc(&q),
+                abs_range(&af.range)
+            );
+        }
         let mut titles = vec![];
         if let Some((c0, c1)) = sheet.print.title_cols {
             titles.push(format!("{q}!{}", abs_range(&RangeRef::cols(c0.min(c1), c0.max(c1)))));
@@ -670,6 +690,13 @@ fn write_defined_names(wb: &Workbook, kept: &crate::passthrough::WorkbookKept, c
     }
 
     names
+}
+
+/// Format the system clock as a W3CDTF timestamp, independent of the workbook's date system.
+fn w3cdtf_now() -> Option<String> {
+    use gridcraft_core::date::{datetime_from_serial, serial_from_unix_ms, unix_now_ms};
+    let dt = datetime_from_serial(gridcraft_core::DateSystem::D1900, serial_from_unix_ms(unix_now_ms()?))?;
+    Some(format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second))
 }
 
 /// Cell metadata declaring dynamic-array formulas (MS-XLSX `XLDAPR`).

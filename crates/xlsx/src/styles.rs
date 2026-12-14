@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 
 use gridcraft_model::style::{DxfStated, Protection};
 use gridcraft_model::{
-    Alignment, BorderLine, BorderStyle, Borders, Color, Fill, Font, HAlign, NumFmt, PatternType, ReadingOrder, Style, Underline, VAlign, VertAlign,
-    Workbook,
+    Alignment, BorderLine, BorderStyle, Borders, Color, Fill, Font, HAlign, NumFmt, PatternType, PreservedXml, ReadingOrder, Style, Underline,
+    VAlign, VertAlign, Workbook,
 };
 
 use crate::tables::{INDEXED, builtin_format, builtin_id};
@@ -26,6 +26,8 @@ pub struct StylesIn {
     /// Differential formats (`dxfs`) in file order.
     pub dxfs: Vec<Style>,
     pub palette: Vec<u32>,
+    /// Table and PivotTable style defaults and the original indexed colour entries.
+    pub details: Vec<PreservedXml>,
     /// Named cell styles (`cellStyles` with their `cellStyleXfs`).
     pub named: Vec<(String, Style)>,
     /// Custom number formats (`numFmts`) by id.
@@ -322,18 +324,34 @@ fn read_xf(xf: &El, fonts: &[Font], fills: &[Fill], borders: &[Borders], fmts: &
 /// [`crate::feature_bags::checkbox_complements`]); empty when the file has no feature property bags.
 /// `minor_font`: the theme's body font, which fonts with `<scheme val="minor"/>` follow.
 pub fn read_styles(root: &El, checkboxes: &[bool], minor_font: &str) -> StylesIn {
-    let mut palette: Vec<u32> = INDEXED.to_vec();
+    let mut details = Vec::new();
+    if let Some(table) = root.child("tableStyles") {
+        // Custom styles are not modelled. Preserve the two defaults without claiming any definitions.
+        let mut xml = String::from("<tableStyles count=\"0\"");
+        for key in ["defaultTableStyle", "defaultPivotStyle"] {
+            if let Some(value) = table.attr(key) {
+                let _ = write!(xml, " {key}=\"{}\"", esc_attr(value));
+            }
+        }
+        xml.push_str("/>");
+        details.push(PreservedXml { slot: "tableStyles".into(), xml });
+    }
+    let mut palette = Vec::new();
     if let Some(ix) = root.path(&["colors", "indexedColors"]) {
-        let custom: Vec<u32> = ix
-            .kids("rgbColor")
-            .map(|c| match read_color(c, &INDEXED) {
+        // The colour model drops the alpha byte. Keep the original RGB text in index order.
+        let mut xml = String::from("<colors><indexedColors>");
+        for c in ix.kids("rgbColor") {
+            let _ = write!(xml, "<rgbColor rgb=\"{}\"/>", esc_attr(c.attr("rgb").unwrap_or("00000000")));
+            palette.push(match read_color(c, &INDEXED) {
                 Color::Rgb(v) => v,
                 _ => 0,
-            })
-            .collect();
-        if !custom.is_empty() {
-            palette = custom;
+            });
         }
+        xml.push_str("</indexedColors></colors>");
+        details.push(PreservedXml { slot: "colors".into(), xml });
+    }
+    if palette.is_empty() {
+        palette.extend_from_slice(&INDEXED);
     }
     let mut fmts = HashMap::new();
     if let Some(n) = root.child("numFmts") {
@@ -387,7 +405,7 @@ pub fn read_styles(root: &El, checkboxes: &[bool], minor_font: &str) -> StylesIn
     // Inline dxf format codes are interned: a code repeated by many dxfs is one allocation.
     let mut inline_fmts = HashMap::new();
     let dxfs = root.child("dxfs").map(|d| d.kids("dxf").map(|x| read_dxf(x, &palette, &shared_fmts, &mut inline_fmts)).collect()).unwrap_or_default();
-    StylesIn { xfs, dxfs, palette, named, num_fmts: fmts }
+    StylesIn { xfs, dxfs, palette, named, num_fmts: fmts, details }
 }
 
 /// One differential format (`dxf`): the style it sets over a cell's own.
@@ -790,7 +808,15 @@ pub fn write_styles(wb: &Workbook, dxfs: &[Style], extra_fmts: &[String], mut nf
     let _ = write!(s, "<cellXfs count=\"{count}\">{xfs}</cellXfs>");
     let _ = write!(s, "<cellStyles count=\"{named}\">{cell_styles}</cellStyles>");
     let _ = write!(s, "<dxfs count=\"{}\">{dx}</dxfs>", dxfs.len());
-    s.push_str("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/></styleSheet>");
+    // The default table and PivotTable styles and the indexed colour palette are kept as read.
+    let table_styles = crate::passthrough::workbook_elements(wb, "tableStyles");
+    if table_styles.is_empty() {
+        s.push_str("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/>");
+    } else {
+        s.push_str(&table_styles);
+    }
+    s.push_str(&crate::passthrough::workbook_elements(wb, "colors"));
+    s.push_str("</styleSheet>");
     (s, nf.map)
 }
 
