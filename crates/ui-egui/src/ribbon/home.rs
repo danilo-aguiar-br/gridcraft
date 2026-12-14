@@ -700,7 +700,9 @@ fn number_combo(app: &mut SheetApp, ui: &mut Ui, st: &Style) {
             let preview = app
                 .session
                 .active()
-                .map(|d| gridcraft_engine::display::format(&sample, &gridcraft_engine::cmd::format::format_code_in(n, d.wb.region), &d.wb).text)
+                .map(|d| {
+                    gridcraft_engine::display::format(&sample, &gridcraft_engine::cmd::format::format_code_in(n, d.wb.input_region()), &d.wb).text
+                })
                 .unwrap_or_default();
             (*n, format!("{:<12}   {preview}", lang.tr(n)))
         })

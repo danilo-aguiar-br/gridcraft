@@ -423,7 +423,7 @@ struct ChecklistBase {
 impl ChecklistBase {
     fn new(wb: &Workbook, sh: &Sheet, c: CellRef, v: &Value, shown: &str, source: Option<&gridcraft_core::Region>) -> Self {
         let local = regional_base(v, shown, wb.input_region());
-        let original = source.filter(|r| matches!(v, Value::Number(_)) && r.tag != wb.region.tag).map(|region| {
+        let original = source.filter(|r| matches!(v, Value::Number(_)) && r.tag != wb.input_region().tag).map(|region| {
             let format = crate::display::parsed(wb.styles.get(sh.style_id(c)).num_fmt.as_str());
             let text = crate::display::with_fill_space(gridcraft_numfmt::format_value_in(v, &format, wb.date_system, region));
             (regional_base(v, &text, region), text)

@@ -110,6 +110,9 @@ fn run(app: &mut SheetApp, id: &str, params: Json) -> Result<Json, String> {
 /// [`run`] in another window (`window` or `doc` from the request), bringing back the active
 /// window afterwards unless the command itself switched windows.
 fn run_in(app: &mut SheetApp, target: gridcraft_engine::Target, id: &str, params: Json) -> Result<Json, String> {
+    if app.single_document && id == "file.open" {
+        return Err(app.single_document_error());
+    }
     let guard = app.session.enter_target(target).map_err(|e| e.to_string())?;
     let r = run(app, id, params);
     app.session.leave_target(guard);

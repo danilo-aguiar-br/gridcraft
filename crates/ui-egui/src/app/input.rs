@@ -80,7 +80,7 @@ impl SheetApp {
         {
             return e.locale.decimal_separator();
         }
-        self.session.active().map_or('.', |d| d.wb.region.decimal)
+        self.session.active().map_or('.', |d| d.wb.input_region().decimal)
     }
 }
 

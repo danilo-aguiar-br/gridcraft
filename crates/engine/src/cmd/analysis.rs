@@ -1391,7 +1391,7 @@ fn fourier_analysis(s: &Session, p: &Json) -> Result<Grid> {
         return Err(EngineError::Other(format!("Fourier Analysis needs 1, 2, 4, 8 … {MAX_FOURIER} input values (a power of two).")));
     }
     // Complex text in the input and the output is written with the workbook region's decimal.
-    let region = s.doc()?.wb.region;
+    let region = s.doc()?.wb.input_region();
     let mut a = Vec::with_capacity(n);
     for x in &v.vals {
         let part = |f: &str| call_in(region, f, std::slice::from_ref(x)).as_f64();

@@ -104,7 +104,7 @@ pub struct Dialog {
 
 /// The active workbook's region (the default region without a workbook).
 pub(crate) fn workbook_region(app: &SheetApp) -> &'static Region {
-    app.session.active().map_or_else(gridcraft_engine::core::region::default_region, |d| d.wb.region)
+    app.session.active().map_or_else(gridcraft_engine::core::region::default_region, |d| d.wb.input_region())
 }
 
 /// A number typed in `region` ("1,5" or "1.200,5" in pt-BR), read as a cell reads typed text.

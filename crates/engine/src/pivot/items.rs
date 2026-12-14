@@ -79,12 +79,12 @@ fn make_item(wb: &Workbook, v: &Value, group: PivotDateGroup, fmt: &str, date: b
                 // file; the value is what the report shows in the workbook region.
                 let m = dt.month.saturating_sub(1) as usize;
                 let en_mon = gridcraft_core::region::EN_US.months_abbr.get(m).copied().unwrap_or_default();
-                let mon = wb.region.months_abbr.get(m).copied().unwrap_or_default();
+                let mon = wb.input_region().months_abbr.get(m).copied().unwrap_or_default();
                 let (label, shown, key) = match group {
                     PivotDateGroup::Years => (dt.year.to_string(), dt.year.to_string(), dt.year as f64),
                     PivotDateGroup::Quarters => {
                         let q = (dt.month.saturating_sub(1)) / 3 + 1;
-                        (format!("Qtr{q}"), format!("{}{q}", quarter_label(wb.region)), q as f64)
+                        (format!("Qtr{q}"), format!("{}{q}", quarter_label(wb.input_region())), q as f64)
                     }
                     PivotDateGroup::Months => (en_mon.to_string(), mon.to_string(), dt.month as f64),
                     _ => (format!("{}-{en_mon}", dt.day), format!("{}-{mon}", dt.day), (dt.month * 100 + dt.day) as f64),

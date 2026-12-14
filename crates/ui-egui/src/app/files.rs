@@ -2,7 +2,7 @@ use super::{Json, Notice, NoticeKind, OpenWindow, SaveRequest, SheetApp, clean_e
 
 impl SheetApp {
     pub fn open_path(&mut self, path: &str) {
-        let region = self.session.region().tag;
+        let region = self.session.input_region().tag;
         match self.run("file.open", json!({"path": path, "region": region})) {
             Ok(r) => self.after_open(Some(path), &r),
             // A password-protected workbook: ask for the password; the dialog opens it.
@@ -89,7 +89,7 @@ impl SheetApp {
             .as_ref()
             .map(|i| std::mem::take(&mut *i.lock().unwrap_or_else(std::sync::PoisonError::into_inner)))
             .unwrap_or_default();
-        let region = self.session.region().tag;
+        let region = self.session.input_region().tag;
         for (name, bytes) in arrived {
             let b64 = gridcraft_engine::io::base64_encode(&bytes);
             match self.run("file.open", json!({"name": &name, "base64": &b64, "region": region})) {

@@ -170,7 +170,7 @@ fn change(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let c = cell_param(s, p, "cell")?.ok_or_else(|| bad("review.changeSpelling", "missing `cell`"))?;
     let wb = &s.doc()?.wb;
-    let text = wb.active().map(|sh| crate::display::regional_input(sh, c, wb.region)).unwrap_or_default();
+    let text = wb.active().map(|sh| crate::display::regional_input(sh, c, wb.input_region())).unwrap_or_default();
     s.execute("cell.set", json!({"cell": c.a1(), "input": text.replacen(&word, &to, 1)}))
 }
 

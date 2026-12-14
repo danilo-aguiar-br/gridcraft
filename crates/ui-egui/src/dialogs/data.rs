@@ -39,7 +39,7 @@ pub(super) fn from_clipboard_form(app: &mut SheetApp, at: Option<&str>) -> Optio
     ]);
     let title = if at.is_some() { "Paste Data" } else { "Import from Clipboard" };
     // The interface reads text in the session region; the bare command stays en-US.
-    let region = app.session.region().tag;
+    let region = app.session.input_region().tag;
     Some(Dialog::form(
         "fromClipboard",
         title,

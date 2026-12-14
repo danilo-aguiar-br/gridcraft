@@ -194,7 +194,7 @@ pub fn fill_except(
 ) -> Result<()> {
     // The region's month and day names extend a series like the English ones do (`janeiro`,
     // `seg` in pt-BR); the user's own lists come first.
-    let custom: Vec<Vec<String>> = cx.wb.custom_lists.iter().cloned().chain(region_lists(cx.wb.region)).collect();
+    let custom: Vec<Vec<String>> = cx.wb.custom_lists.iter().cloned().chain(region_lists(cx.wb.input_region())).collect();
     let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
     // Direction: down/up if target extends rows, else right/left.
     let vertical = fills_vertically(src, target);

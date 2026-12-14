@@ -29,9 +29,17 @@ impl SheetApp {
         Ok(result)
     }
 
+    pub(crate) fn single_document_error(&self) -> String {
+        self.ui.language.tr("This window edits one workbook: New, Open and Close are not available here.").to_string()
+    }
+
     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
-        if self.single_document && (matches!(id, "file.new" | "file.close") || (id == "file.open" && params.get("base64").is_none())) {
-            return Err(self.ui.language.tr("This window edits one workbook: New, Open and Close are not available here.").to_string());
+        if self.single_document
+            && (matches!(id, "file.new" | "file.close" | "ui.window.close")
+                || (id == "window.close" && self.session.windows().len() <= 1)
+                || (id == "file.open" && params.get("base64").is_none()))
+        {
+            return Err(self.single_document_error());
         }
         let switches_window = matches!(id, "window.activate" | "window.close" | "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
@@ -240,7 +248,11 @@ impl SheetApp {
         if let Some(map) = params.as_object_mut()
             && !map.contains_key("region")
         {
-            let region = if opening { self.session.region() } else { self.session.active().map_or_else(|| self.session.region(), |d| d.wb.region) };
+            let region = if opening {
+                self.session.input_region()
+            } else {
+                self.session.active().map_or_else(|| self.session.input_region(), |d| d.wb.input_region())
+            };
             map.insert("region".into(), json!(region.tag));
         }
         params

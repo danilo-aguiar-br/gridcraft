@@ -187,9 +187,9 @@ pub(super) fn cell_style(s: &mut Session, p: &Json) -> Result<Json> {
         // Currency and Currency [0] are Accounting formats in the workbook region's currency
         // (`R$` in pt-BR); en-US keeps the `$` codes.
         if name.eq_ignore_ascii_case("Currency") {
-            st.num_fmt = NumFmt::new(&super::accounting_format(d.wb.region.currency));
+            st.num_fmt = NumFmt::new(&super::accounting_format(d.wb.input_region().currency));
         } else if name.eq_ignore_ascii_case("Currency [0]") {
-            st.num_fmt = NumFmt::new(&whole_accounting_format(d.wb.region.currency));
+            st.num_fmt = NumFmt::new(&whole_accounting_format(d.wb.input_region().currency));
         }
         Some(st)
     });

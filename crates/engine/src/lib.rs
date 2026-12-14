@@ -728,6 +728,11 @@ impl Session {
     fn canonical_input(&self) -> bool {
         self.region_override.is_none() && self.region().tag != gridcraft_core::region::default_region().tag
     }
+    /// The input convention used when opening a new document in this session.
+    pub fn input_region(&self) -> &'static gridcraft_core::Region {
+        if self.canonical_input() { gridcraft_core::region::default_region() } else { self.region() }
+    }
+
     pub(crate) fn configure_region(&self, wb: &mut Workbook) {
         wb.region = self.region();
         wb.canonical_input = self.canonical_input();

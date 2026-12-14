@@ -622,7 +622,7 @@ pub(crate) fn selection_statistics(app: &SheetApp) -> Vec<String> {
         // bare ("4,").
         gridcraft_engine::display::format(&gridcraft_engine::core::Value::Number(v), "#,##0.##########", &d.wb)
             .text
-            .trim_end_matches(d.wb.region.decimal)
+            .trim_end_matches(d.wb.input_region().decimal)
             .to_string()
     };
     // The label the right-click menu shows, then the value: clicking a statistic copies the part

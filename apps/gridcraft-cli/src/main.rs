@@ -711,7 +711,7 @@ fn mcp(args: &[String]) -> Result<(), String> {
                     (None, None) => blank(region),
                 })
             };
-            let (mut session, roots) = match roots {
+            let (session, roots) = match roots {
                 Some(roots) => {
                     if !gridcraft_engine::file_access::confine_process(roots.clone()) {
                         return Err("automation roots were already configured for this process".into());
@@ -725,7 +725,6 @@ fn mcp(args: &[String]) -> Result<(), String> {
                     (session, none)
                 }
             };
-            apply_region(&mut session, &a)?;
             Box::new(Headless::with_session(session).with_automation_roots(Some(roots)))
         }
     };
