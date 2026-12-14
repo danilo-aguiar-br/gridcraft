@@ -36,6 +36,11 @@ impl SheetApp {
         // Reject invalid requests before committing edits in their original region.
         let requested_region =
             (id == "app.region.set").then(|| gridcraft_engine::Session::region_from_params(&params)).transpose().map_err(|e| e.to_string())?;
+        if requested_region.is_some_and(|r| r.unwrap_or_else(gridcraft_engine::core::region::system).tag != self.session.region().tag)
+            && self.parked_window_with_draft().is_some()
+        {
+            return Err(self.ui.language.tr("Finish or cancel the edit in the other window before changing the region.").to_string());
+        }
         if id.starts_with("file.") || switches_window || requested_region.is_some() {
             self.settle_drafts()?;
         }
