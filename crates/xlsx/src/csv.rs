@@ -191,16 +191,19 @@ fn numeric_date(field: &str, sys: DateSystem, region: &Region) -> Option<Numeric
         return None;
     }
     let (a, b, c) = (a.trim(), b.trim(), c.trim());
-    // ISO dates are unambiguous; the input parser reads them. A three-digit year is not a
-    // date to typed input either.
     if a.len() == 4 || c.len() == 3 {
         return None;
     }
-    let a = parse_digits(a)?;
-    let b = parse_digits(b)?;
-    let year = expand_year(c, parse_digits(c)?);
-    let day_first = valid_date(sys, year, b, a);
-    let month_first = valid_date(sys, year, a, b);
+    let first = parse_digits(a)?;
+    let month_or_day = parse_digits(b)?;
+    let last = parse_digits(c)?;
+    // A valid short YMD date belongs to typed input. Otherwise keep the column evidence.
+    if region.date_order == DateOrder::Ymd && c.len() <= 2 && valid_date(sys, expand_year(a, first), month_or_day, last).is_some() {
+        return None;
+    }
+    let year = expand_year(c, last);
+    let day_first = valid_date(sys, year, month_or_day, first);
+    let month_first = valid_date(sys, year, first, month_or_day);
     if day_first.is_none() && month_first.is_none() {
         return None;
     }
