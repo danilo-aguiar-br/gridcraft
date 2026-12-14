@@ -379,7 +379,7 @@ pub(super) fn range_move(s: &mut Session, p: &Json) -> Result<Json> {
     moved
 }
 
-pub(super) fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
+fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let at = cell_param_on(s, p, "at", sheet)?.unwrap_or(s.doc()?.selection.current().start);
     let rows: Vec<Vec<String>> = parse_tsv(text);
@@ -393,10 +393,7 @@ pub(super) fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> 
         for (ri, row) in rows.iter().enumerate() {
             for (ci, v) in row.iter().enumerate() {
                 let Some(c) = at.offset(ri as i64, ci as i64) else { continue };
-                let mut cell = input_to_cell(v, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(v.as_str()))));
-                if let Some(cl) = cell.as_mut() {
-                    numeric_from_html(cl, v, html.get(ri).and_then(|r| r.get(ci)), sheet, c, &mut cx.wb);
-                }
+                let cell = text_cell(v, sheet, c, &mut cx.wb, html.get(ri).and_then(|r| r.get(ci)));
                 let sh = cx.sheet_mut(sheet)?;
                 match cell {
                     Some(cell) => sh.set_cell(c, cell),
@@ -414,6 +411,122 @@ pub(super) fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> 
         Ok(())
     })?;
     Ok(json!({"rows": h, "cols": w}))
+}
+
+/// The most cells Paste Special enters from external text.
+const PASTE_SPECIAL_TEXT_CELLS: usize = 4_000_000;
+
+/// One tab-separated field entered at `c` as if typed there, with the number its HTML recorded.
+fn text_cell(v: &str, sheet: usize, c: CellRef, wb: &mut gridcraft_model::Workbook, html: Option<&crate::clip_html::HtmlCell>) -> Option<Cell> {
+    let mut cell = input_to_cell(v, sheet, c, wb).unwrap_or_else(|_| {
+        let style = wb.sheet(sheet).map(|sh| sh.style_id(c)).unwrap_or_default();
+        Some(Cell::styled(gridcraft_core::cap_value(Value::text(v)), style))
+    });
+    if let Some(cl) = cell.as_mut() {
+        numeric_from_html(cl, v, html, sheet, c, wb);
+    }
+    cell
+}
+
+/// The clipboard Paste Special works from: text from the system clipboard (`text`, with its
+/// `html` flavour) when the host passed text that isn't GridCraft's own copy, else GridCraft's.
+///
+/// External text is entered into a scratch workbook as if typed where each field will land, over
+/// that cell's own format (so a Text-formatted cell keeps "007" as text, and pasting All keeps
+/// the destination's formatting, as pasting text does). The block sits where it will be pasted,
+/// so formulas in the text keep the references they were written with; when there are formulas,
+/// the scratch workbook is a copy of the destination's, calculated, so pasting Values gives the
+/// results they would have there.
+pub(super) fn paste_source(s: &Session, p: &Json, transpose: bool) -> Result<Clipboard> {
+    let empty = || EngineError::Other("Nothing to paste.".into());
+    if p.get("text").is_none() && p.get("html").is_none() {
+        return s.clipboard.clone().ok_or_else(empty);
+    }
+    let text = str_param(p, "text").filter(|t| !t.is_empty()).ok_or_else(empty)?;
+    if let Some(clip) = &s.clipboard
+        && same_clipboard_text(&clip.text, text)
+    {
+        return Ok(clip.clone());
+    }
+    let too_large = || EngineError::Other("The copied text is too large for Paste Special; use Paste instead.".into());
+    let sheet = target_sheet(s, p)?;
+    let d = s.doc()?;
+    let at = cell_param_on(s, p, "at", sheet)?.unwrap_or(d.selection.current().start);
+    let rows = parse_tsv_bounded(text, PASTE_SPECIAL_TEXT_CELLS).ok_or_else(too_large)?;
+    let h = rows.len();
+    let w = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if h == 0 || w == 0 {
+        return Err(EngineError::Other("Nothing to paste.".into()));
+    }
+    // Every cell of the block is entered (ragged rows too), so its area is capped.
+    if h.saturating_mul(w) > PASTE_SPECIAL_TEXT_CELLS {
+        return Err(too_large());
+    }
+    let html = str_param(p, "html").map(|html| crate::clip_html::table_cells(html, h, w)).unwrap_or_default();
+    let dest = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
+    let (height, width) = if transpose { (w, h) } else { (h, w) };
+    let end = at.offset(height as i64 - 1, width as i64 - 1).ok_or_else(|| EngineError::Other("The copied cells don't fit here.".into()))?;
+    let fill = |wb: &mut gridcraft_model::Workbook| {
+        let mut formulas = false;
+        for (ri, row) in rows.iter().enumerate() {
+            for ci in 0..w {
+                // Parse and calculate in the final orientation, using the destination style.
+                let (dr, dc) = if transpose { (ci, ri) } else { (ri, ci) };
+                let c = at.offset_clamped(dr as i64, dc as i64);
+                if let Some(sh) = wb.sheet_mut(sheet) {
+                    sh.set_cell(c, Cell::styled(Value::Empty, dest.style_id(c)));
+                }
+                let v = row.get(ci).map(String::as_str).unwrap_or_default();
+                let cell = text_cell(v, sheet, c, wb, html.get(ri).and_then(|r| r.get(ci)));
+                formulas |= cell.as_ref().is_some_and(|c| c.formula.is_some());
+                if let Some(sh) = wb.sheet_mut(sheet) {
+                    match cell {
+                        Some(cell) => sh.set_cell(c, cell),
+                        None => {
+                            sh.remove_cell(c);
+                        }
+                    }
+                }
+            }
+        }
+        formulas
+    };
+    // Without formulas, a workbook holding just the block (cheap); with them, the destination's.
+    let mut wb = gridcraft_model::Workbook::new();
+    wb.styles = d.wb.styles.clone();
+    wb.date_system = d.wb.date_system;
+    wb.region = d.wb.region;
+    while wb.sheets.len() <= sheet {
+        wb.sheets.push(std::sync::Arc::new(gridcraft_model::Sheet::new(format!("Sheet{}", wb.sheets.len() + 1))));
+    }
+    if fill(&mut wb) {
+        wb = (*d.wb).clone();
+        fill(&mut wb);
+        gridcraft_calc::Calc::new().recalc_all(&mut wb);
+        // Text carries only cell contents: the destination's own notes, links, rules, merges,
+        // pictures and widths are not part of what's pasted.
+        if let Some(sh) = wb.sheet_mut(sheet) {
+            sh.comments.clear();
+            sh.hyperlinks.clear();
+            sh.validations.clear();
+            sh.merges.clear();
+            sh.cell_pictures.clear();
+            sh.cols.clear();
+        }
+    }
+    let range = RangeRef::new(at, end);
+    // Uid 0 is never a document's, so styles are re-interned and nothing is moved as a cut.
+    Ok(Clipboard {
+        wb: std::sync::Arc::new(wb),
+        sheet,
+        range,
+        selected: range,
+        cut: false,
+        doc_uid: 0,
+        text: String::new(),
+        areas: Vec::new(),
+        trust: d.trust,
+    })
 }
 
 /// Recover a source number when local input parsing left text or misread foreign separators.
@@ -442,8 +555,19 @@ fn numeric_from_html(
     // Only foreign notation can override a parsed number. Local input keeps the destination's
     // conversion, such as entering 3 into a percentage cell as 3%.
     let code = crate::clip_html::source_format(field, n, wb.input_region(), text);
-    if !text && code.is_none() {
-        return;
+    if code.is_none() {
+        // Unrecognised labels can still carry a number. Repeated grouping separators in a
+        // numeric field, however, must reproduce the source before we trust its number.
+        let amount = field.trim_matches(|c: char| c.is_whitespace() || matches!(c, '+' | '-' | '%' | '(' | ')'));
+        let numeric = |s: &str| s.trim().trim_start_matches(['+', '-']).bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','));
+        let grouped = amount.matches(',').nth(1).is_some()
+            && (numeric(amount)
+                || gridcraft_core::region::all()
+                    .iter()
+                    .any(|r| amount.strip_prefix(r.currency).or_else(|| amount.strip_suffix(r.currency)).is_some_and(numeric)));
+        if !text || grouped {
+            return;
+        }
     }
     cell.value = Value::number(n);
     if format == "General"
@@ -455,6 +579,13 @@ fn numeric_from_html(
 
 /// Tab-separated text with Excel-style quoting.
 pub(crate) fn parse_tsv(text: &str) -> Vec<Vec<String>> {
+    parse_tsv_bounded(text, usize::MAX).unwrap_or_default()
+}
+
+/// [`parse_tsv`] that gives up (`None`) once the text holds more than `max_fields` fields, before
+/// building the rest.
+pub(super) fn parse_tsv_bounded(text: &str, max_fields: usize) -> Option<Vec<Vec<String>>> {
+    let mut fields = 0usize;
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -521,11 +652,19 @@ pub(crate) fn parse_tsv(text: &str) -> Vec<Vec<String>> {
                 raw = String::from('"');
             }
             '\t' => {
+                fields = fields.saturating_add(1);
+                if fields > max_fields {
+                    return None;
+                }
                 row.push(std::mem::take(&mut field));
                 at_start = true;
             }
             '\r' => {}
             '\n' => {
+                fields = fields.saturating_add(1);
+                if fields > max_fields {
+                    return None;
+                }
                 row.push(std::mem::take(&mut field));
                 rows.push(std::mem::take(&mut row));
                 at_start = true;
@@ -537,8 +676,11 @@ pub(crate) fn parse_tsv(text: &str) -> Vec<Vec<String>> {
         }
     }
     if !field.is_empty() || !row.is_empty() {
+        if fields >= max_fields {
+            return None;
+        }
         row.push(field);
         rows.push(row);
     }
-    rows
+    Some(rows)
 }
