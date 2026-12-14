@@ -44,7 +44,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Wrap Text" => "Quebrar Texto Automaticamente",
         "Merge & Center" => "Mesclar e Centralizar",
         "Merge Cells" => "Mesclar Células",
-        "Merge Across" => "Mesclar Através",
+        "Merge Across" => "Mesclar por linha",
         "Unmerge Cells" => "Desmesclar Células",
         "Fill Color" => "Cor de Preenchimento",
         "Font Color" => "Cor da Fonte",
@@ -144,7 +144,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Link" => "Vínculo",
         "Symbol" => "Símbolo",
         "Equation" => "Equação",
-        "Insert New Equation..." => "Inserir Nova Equação",
+        "Insert New Equation..." => "Inserir Nova Equação...",
         "Sparklines" => "Minigráficos",
         "Checkbox" => "Caixa de Seleção",
         "Insert checkboxes in the selected cells" => "Inserir caixas de seleção nas células selecionadas",
@@ -236,7 +236,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "What-If\nAnalysis" => "Análise de\nHipóteses",
         "Data Table…" => "Tabela de Dados…",
         "Scenario Manager…" => "Gerenciador de Cenários…",
-        "Goal Seek…" => "Buscar Objetivo…",
+        "Goal Seek…" => "Atingir Meta…",
         "Forecast\nSheet" => "Planilha de\nPrevisão",
         "Spelling" => "Ortografia",
         "Check\nAccessibility" => "Verificar\nAcessibilidade",
@@ -264,7 +264,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Cell Editor" => "Editor de célula",
         "Font Size" => "Tamanho da fonte",
         "Gridlines" => "Linhas de Grade",
-        "Headings" => "Títulos",
+        "Headings" => "Cabeçalhos",
         "Zoom" => "Zoom",
         "Fit selection" => "Ajustar seleção",
         "100%" => "100%",
@@ -307,10 +307,10 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Delete\nChart" => "Excluir\nGráfico",
         "Convert\nto Range" => "Converter\nem Intervalo",
         "Table\nStyles" => "Estilos\nde Tabela",
-        "Top 10 Items" => "10 Primeiros Itens",
-        "Top 10%" => "10% Primeiros",
-        "Bottom 10 Items" => "10 Últimos Itens",
-        "Bottom 10%" => "10% Últimos",
+        "Top 10 Items" => "10 maiores valores",
+        "Top 10%" => "10% maiores",
+        "Bottom 10 Items" => "10 menores valores",
+        "Bottom 10%" => "10% menores",
         "Above Average" => "Acima da Média",
         "Below Average" => "Abaixo da Média",
         "Clear Rules from Entire Sheet" => "Limpar Regras de Toda a Planilha",
@@ -453,7 +453,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "No workbook is open." => "Nenhuma pasta de trabalho está aberta.",
         "Save as type" => "Tipo",
         "Excel Workbook (*.xlsx)" => "Pasta de Trabalho do Excel (*.xlsx)",
-        "CSV UTF-8 (Comma delimited) (*.csv)" => "CSV UTF-8 (Delimitado por vírgulas) (*.csv)",
+        "CSV UTF-8 (Comma delimited) (*.csv)" => "CSV UTF-8 (*.csv)",
         "Web Page (*.html)" => "Página da Web (*.html)",
         "PDF (*.pdf)" => "Arquivo PDF (*.pdf)",
         "Download" => "Baixar",
@@ -473,10 +473,12 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Create PDF" => "Criar PDF",
         "Save the sheet as a PDF document that keeps its page layout." => "Salve a planilha como um documento PDF que mantém o layout da página.",
         "Change File Type" => "Alterar tipo de arquivo",
-        "CSV (Comma delimited)" => "CSV (separado por vírgulas)",
-        "Save the active sheet as comma-separated text." => "Salve a planilha ativa como texto separado por vírgulas.",
+        "CSV (Comma delimited)" => "CSV (texto delimitado)",
+        "Save the active sheet as comma-separated text." => "Salvar a planilha ativa como texto delimitado.",
         "Web Page (.html)" => "Página da Web (.html)",
         "Save the workbook as a web page." => "Salve a pasta de trabalho como uma página da Web.",
+        "Chart (.svg)" => "Gráfico (.svg)",
+        "Save the selected chart or the only chart on the active sheet." => "Salve o gráfico selecionado ou o único gráfico da planilha ativa.",
         "Options|General" => "Geral",
         "Options|Save" => "Salvar",
         "Show formula bar" => "Mostrar barra de fórmulas",
@@ -534,7 +536,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Unhide" => "Reexibir",
         "Paste Special" => "Colar Especial",
         "Text copied in another program is pasted only as text: choose All or All except borders and no operation, and leave Skip blanks, Transpose and Paste Link off." => {
-            "O texto copiado em outro programa só é colado como texto: escolha Tudo ou Tudo, exceto bordas, e nenhuma operação, e deixe Ignorar em branco, Transpor e Colar Vínculo desligados."
+            "Só é possível colar o texto copiado de outro programa como texto simples. Escolha “Tudo” ou “Tudo, exceto bordas” e, em Operação, selecione “Nenhum”. Desmarque “Ignorar em branco” e “Transpor” e não use “Colar Vínculo”."
         }
         "Series" => "Série",
         "New Comment" => "Novo Comentário",
@@ -616,7 +618,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Comments and notes (C)" => "Comentários e notas (C)",
         "Validation" => "Validação",
         "All except borders" => "Tudo, exceto bordas",
-        "Column widths" => "Larguras da coluna",
+        "Column widths" => "Larguras das colunas",
         "Formulas and number formats" => "Fórmulas e formatos de número",
         "Values and number formats" => "Valores e formatos de número",
         "Operation" => "Operação",
@@ -635,7 +637,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Growth" => "Crescimento",
         "Date unit" => "Unidade de data",
         "Day" => "Dia",
-        "Weekday" => "Dia da semana",
+        "Weekday" => "Dia útil",
         "Month" => "Mês",
         "Year" => "Ano",
         "Step value:" => "Incremento:",
@@ -646,7 +648,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Link to (web address, e-mail or Sheet!A1):" => "Vincular a (endereço da Web, e-mail ou Planilha!A1):",
         "ScreenTip:" => "Dica de tela:",
         "Data Range:" => "Intervalo de dados:",
-        "Location Range:" => "Intervalo de local:",
+        "Location Range:" => "Intervalo de destino",
         "Markers" => "Marcadores",
         "Footer:" => "Rodapé:",
         "Left margin (in):" => "Margem esquerda (pol.):",
@@ -672,7 +674,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Values range (blank: second column of the selection):" => "Intervalo de valores (em branco: segunda coluna da seleção):",
         "Confidence interval" => "Intervalo de confiança",
         "Confidence level (%):" => "Nível de confiança (%):",
-        "Seasonality (auto, 0 for none, or a season length):" => "Sazonalidade (automática, 0 para nenhuma ou a duração de um período):",
+        "Seasonality (auto, 0 for none, or a season length):" => "Sazonalidade (auto para detectar, 0 para desativar ou duração do ciclo):",
         "Fill missing points using" => "Preencher pontos ausentes usando",
         "Interpolation" => "Interpolação",
         "Zeros" => "Zeros",
@@ -694,7 +696,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Add subtotal to (columns, e.g. C,D):" => "Adicionar subtotal a (colunas, p. ex. C,D):",
         "Magnification" => "Ampliação",
         "Custom (%):" => "Personalizado (%):",
-        "Scope (Workbook or sheet name):" => "Escopo (Pasta de Trabalho ou nome da planilha):",
+        "Scope (Workbook or sheet name):" => "Escopo (Workbook para a pasta de trabalho ou nome da planilha):",
         "Comment:" => "Comentário:",
         "Refers to:" => "Refere-se a:",
         "Allow" => "Permitir",
@@ -839,8 +841,8 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Replace All" => "Substituir Tudo",
         "Find All" => "Localizar Tudo",
         "Find Next" => "Localizar Próxima",
-        "All done. We made {count} replacements." => "Tudo pronto. Fizemos {count} substituições.",
-        "{count} cell(s) found" => "{count} célula(s) encontrada(s)",
+        "All done. We made {count} replacements." => "Substituições feitas: {count}.",
+        "{count} cell(s) found" => "Células encontradas: {count}",
         "{count} engine commands are available. See docs/mcp.md and docs/control-protocol.md." => {
             "{count} comandos do motor estão disponíveis. Veja docs/mcp.md e docs/control-protocol.md."
         }
@@ -862,7 +864,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Move Up" => "Mover para Cima",
         "Move Down" => "Mover para Baixo",
         "Order" => "Ordem",
-        "Sort On" => "Classificar em",
+        "Sort On" => "Critério de classificação",
         "Sort|Column" => "Coluna",
         "Column {letters}" => "Coluna {letters}",
         "Smallest to Largest" => "Do Menor para o Maior",
@@ -879,9 +881,9 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Scope" => "Escopo",
         "Workbook" => "Pasta de Trabalho",
         "No names defined" => "Nenhum nome definido",
-        "Recommended Charts" => "Gráficos Recomendados",
+        "Recommended Charts" => "Gráficos recomendados",
         "All Charts" => "Todos os Gráficos",
-        "Clustered Column" => "Colunas Agrupadas",
+        "Clustered Column" => "Colunas agrupadas",
         "Stacked Column" => "Colunas Empilhadas",
         "100% Stacked Column" => "Colunas 100% Empilhadas",
         "Clustered Bar" => "Barras Agrupadas",
@@ -917,20 +919,20 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Type a command, e.g. freeze, chart, bold…" => "Digite um comando, p. ex. congelar, gráfico, negrito…",
         "Set cell:" => "Definir célula:",
         "To value:" => "Para valor:",
-        "By changing cell:" => "Alternando célula:",
+        "By changing cell:" => "Alterando a célula:",
         "Goal Seeking found a solution: {value}" => "Atingir Meta encontrou uma solução: {value}",
-        "To value must be a number." => "O campo Para valor deve ser um número.",
+        "To value must be a number." => "Digite um número no campo “Para valor”.",
         "Analysis Tools" => "Ferramentas de Análise",
         "Anova: Single Factor" => "Anova: fator único",
         "Correlation" => "Correlação",
         "Covariance" => "Covariância",
         "Descriptive Statistics" => "Estatística descritiva",
-        "Exponential Smoothing" => "Ajuste exponencial",
+        "Exponential Smoothing" => "Suavização exponencial",
         "F-Test Two-Sample for Variances" => "Teste F: duas amostras para variâncias",
         "Moving Average" => "Média móvel",
         "Rank and Percentile" => "Ordem e percentil",
         "Regression" => "Regressão",
-        "t-Test: Paired Two Sample for Means" => "Teste t: duas amostras em par para médias",
+        "t-Test: Paired Two Sample for Means" => "Teste t para médias de duas amostras pareadas",
         "t-Test: Two-Sample Assuming Equal Variances" => "Teste t: duas amostras presumindo variâncias equivalentes",
         "t-Test: Two-Sample Assuming Unequal Variances" => "Teste t: duas amostras presumindo variâncias diferentes",
         "Output options" => "Opções de saída",
@@ -942,10 +944,10 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Variable 1 Range:" => "Intervalo da variável 1:",
         "Variable 2 Range:" => "Intervalo da variável 2:",
         "Summary statistics" => "Resumo estatístico",
-        "Confidence Level for Mean (%), blank for none:" => "Nível de confiança para a média (%), opcional:",
+        "Confidence Level for Mean (%), blank for none:" => "Nível de confiança para a média em % (deixe em branco para omitir):",
         "Kth Largest (blank for none):" => "K-ésimo maior (em branco para nenhum):",
         "Kth Smallest (blank for none):" => "K-ésimo menor (em branco para nenhum):",
-        "Bin Range (blank for automatic bins):" => "Intervalo do bloco (em branco para blocos automáticos):",
+        "Bin Range (blank for automatic bins):" => "Intervalo das classes (deixe em branco para definir automaticamente):",
         "Pareto (sorted histogram)" => "Pareto (histograma classificado)",
         "Cumulative Percentage" => "Porcentagem cumulativa",
         "Alpha:" => "Alfa:",
@@ -959,7 +961,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Interval:" => "Intervalo:",
         "Standard Errors" => "Erros padrão",
         "Damping factor:" => "Fator de amortecimento:",
-        "Hypothesized Mean Difference:" => "Hipótese da diferença de média:",
+        "Hypothesized Mean Difference:" => "Diferença hipotética entre as médias:",
         "Set Objective:" => "Definir Objetivo:",
         "To:" => "Para:",
         "Value Of:" => "Valor de:",
@@ -1068,7 +1070,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Unhide Sheet…" => "Reexibir Planilha…",
         "Up" => "Para Cima",
         "Version, contributors and the AI models that helped" => "Versão, colaboradores e os modelos de IA que ajudaram",
-        "What-If Analysis" => "Teste de Hipóteses",
+        "What-If Analysis" => "Análise de Hipóteses",
         "Zoom In" => "Ampliar",
         "Zoom Out" => "Reduzir",
         "Zoom to 100%" => "Zoom em 100%",
@@ -1237,7 +1239,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Edit the Rule Description" => "Editar a Descrição da Regra",
         "Format all cells based on their values" => "Formatar todas as células com base em seus valores",
         "Format only cells that contain" => "Formatar apenas células que contenham",
-        "Format only top or bottom ranked values" => "Formatar apenas valores classificados acima ou abaixo",
+        "Format only top or bottom ranked values" => "Formatar apenas os maiores ou menores valores",
         "Format only values that are above or below average" => "Formatar apenas valores acima ou abaixo da média",
         "Format only unique or duplicate values" => "Formatar apenas valores exclusivos ou duplicados",
         "Use a formula to determine which cells to format" => "Usar uma fórmula para determinar quais células devem ser formatadas",
@@ -1253,17 +1255,17 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Formula" => "Fórmula",
         "More Rules…" => "Mais Regras…",
         // Conditional Formatting menu (Home)
-        "Highlight Cells Rules" => "Regras para Realçar Células",
-        "Greater Than…" => "É Maior do que…",
-        "Less Than…" => "É Menor do que…",
-        "Between…" => "Está Entre…",
-        "Equal To…" => "É Igual a…",
-        "Text that Contains…" => "Texto que Contém…",
-        "Text that Contains" => "Texto que Contém",
-        "A Date Occurring…" => "Uma Data que Ocorre…",
-        "A Date Occurring" => "Uma Data que Ocorre",
-        "Duplicate Values…" => "Valores Duplicados…",
-        "Top/Bottom Rules" => "Regras de Primeiros/Últimos",
+        "Highlight Cells Rules" => "Regras para realçar células",
+        "Greater Than…" => "Maior que…",
+        "Less Than…" => "Menor que…",
+        "Between…" => "Entre…",
+        "Equal To…" => "Igual a…",
+        "Text that Contains…" => "Texto que contém…",
+        "Text that Contains" => "Texto que contém",
+        "A Date Occurring…" => "Data no período…",
+        "A Date Occurring" => "Data no período",
+        "Duplicate Values…" => "Valores duplicados…",
+        "Top/Bottom Rules" => "Regras para maiores e menores valores",
         "Blue" => "Azul",
         "Green" => "Verde",
         "Red" => "Vermelho",
@@ -1281,9 +1283,9 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "3 Symbols" => "3 Símbolos",
         "4 Ratings" => "4 Classificações",
         "5 Arrows" => "5 Setas",
-        "5 Quarters" => "5 Quartos",
+        "5 Quarters" => "5 níveis de preenchimento",
         "New Rule…" => "Nova Regra…",
-        "Clear Rules" => "Limpar Regras",
+        "Clear Rules" => "Limpar regras",
         "Manage Rules…" => "Gerenciar Regras…",
         "More Borders…" => "Mais Bordas…",
         // Title bar menus
@@ -1296,7 +1298,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Export as Web Page (.html)…" => "Exportar como Página da Web (.html)…",
         "Absolute: always these cells" => "Absoluto: sempre estas células",
         "A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft." => {
-            "Uma planilha de código aberto, nativa em Rust e feita em sala limpa. Parte do ArtCraft."
+            "Aplicativo de planilhas de código aberto, desenvolvido em Rust pelo método de sala limpa. Faz parte do ArtCraft."
         }
         "Add Watch (active cell)" => "Adicionar Inspeção (célula ativa)",
         "Agents and other programs that run the macro get an error instead of the question." => {
@@ -1305,15 +1307,15 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Apply" => "Aplicar",
         "At most" => "No máximo",
         "Available for column, bar, line, area and compatible combo charts." => {
-            "Disponível para gráficos de colunas, barras, linhas, áreas e combinação compatíveis."
+            "Disponível para gráficos de colunas, barras, linhas e áreas e para gráficos combinados compatíveis."
         }
         "Breakpoint: the debugger stops before this step" => "Ponto de interrupção: o depurador para antes desta etapa",
         "Bring Forward" => "Avançar",
-        "Can't Undo" => "Não É Possível Desfazer",
+        "Can't Undo" => "Não é possível desfazer",
         "Change…" => "Alterar…",
         "Chart Type" => "Tipo de Gráfico",
         "Check shows on the grid what the macro reads and writes. Click a step's gutter to set a breakpoint." => {
-            "Verificar mostra na grade o que a macro lê e grava. Clique na margem de uma etapa para definir um ponto de interrupção."
+            "A opção Verificar mostra na grade o que a macro lê e grava. Clique na margem de uma etapa para definir um ponto de interrupção."
         }
         "Colors & Layout" => "Cores e Layout",
         "Columns:" => "Colunas:",
@@ -1325,7 +1327,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Don't Replace" => "Não Substituir",
         "Each column must hold:" => "Cada coluna deve conter:",
         "Elements" => "Elementos",
-        "Example (what Check, Run and Debug use here):" => "Exemplo (o que Verificar, Executar e Depurar usam aqui):",
+        "Example (what Check, Run and Debug use here):" => "Exemplo usado pelas opções Verificar, Executar e Depurar:",
         "Fill…" => "Preenchimento…",
         "For each" => "Para cada",
         "GridCraft is fully drivable by agents. Every menu item, button and gesture is a command:" => {
@@ -1333,14 +1335,14 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         }
         "If cell" => "Se a célula",
         "Inside, Row (or Column) stands for the current one, e.g. Row.right." => {
-            "Dentro dele, Row (ou Column) representa a atual, por exemplo Row.right."
+            "A cada repetição, Row representa a linha atual e Column, a coluna atual. Exemplo: Row.right."
         }
         "Keep Changes" => "Manter Alterações",
         "Keep the changes the macro has made so far? They are one undo step either way." => {
-            "Manter as alterações que a macro fez até agora? De qualquer forma, elas são uma única etapa de desfazer."
+            "Manter as alterações feitas pela macro até agora? Em qualquer caso, elas formam uma única ação no histórico."
         }
         "Leave it empty when no step uses Output. A token such as Input.right keeps it beside the data." => {
-            "Deixe vazio quando nenhuma etapa usar Output. Um token como Input.right o mantém ao lado dos dados."
+            "Deixe o campo em branco se nenhuma etapa usar Output. Um token como Input.right posiciona a saída ao lado dos dados."
         }
         "Legend" => "Legenda",
         "Let this workbook's scripts run for the rest of this session" => {
@@ -1356,12 +1358,12 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "No comments on this sheet yet. Select a cell and choose New Comment." => {
             "Ainda não há comentários nesta planilha. Selecione uma célula e escolha Novo Comentário."
         }
-        "No contributor data was built into this copy." => "Nenhum dado de colaboradores foi incluído nesta cópia.",
+        "No contributor data was built into this copy." => "Esta cópia não inclui dados sobre os colaboradores.",
         "No inputs: the macro works on fixed cells only." => "Sem entradas: a macro trabalha somente em células fixas.",
         "No macros in this workbook" => "Nenhuma macro nesta pasta de trabalho",
-        "No model credits were built into this copy." => "Nenhum crédito de modelos foi incluído nesta cópia.",
+        "No model credits were built into this copy." => "Esta cópia não inclui os créditos dos modelos.",
         "No steps yet. Add Step picks a command, or record one with Automate › Record Macro." => {
-            "Ainda não há etapas. Adicionar Etapa escolhe um comando, ou grave uma em Automatizar › Gravar Macro."
+            "Ainda não há etapas. Use Adicionar Etapa para escolher um comando ou grave uma etapa em Automatizar › Gravar Macro."
         }
         "of:" => "de:",
         "Open the macro in the step editor" => "Abrir a macro no editor de etapas",
@@ -1384,7 +1386,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Runs with:" => "Executa com:",
         "Run this step (a disabled step is skipped)" => "Executar esta etapa (uma etapa desativada é ignorada)",
         "Select a chart to format it." => "Selecione um gráfico para formatá-lo.",
-        "Select a step to see its settings." => "Selecione uma etapa para ver as configurações dela.",
+        "Select a step to see its settings." => "Selecione uma etapa para ver suas configurações.",
         "Send" => "Enviar",
         "Send Backward" => "Recuar",
         "Shape:" => "Forma:",
@@ -1392,7 +1394,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Show Data Table" => "Mostrar Tabela de Dados",
         "↑  Sort Ascending" => "↑  Classificar em Ordem Crescente",
         "↓  Sort Descending" => "↓  Classificar em Ordem Decrescente",
-        "Standard Colors" => "Cores Padrão",
+        "Standard Colors" => "Cores padrão",
         "Step Into" => "Depurar",
         "Stop debugging" => "Parar a depuração",
         "Stop recording and save the macro" => "Parar a gravação e salvar a macro",
@@ -1413,7 +1415,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Trust Scripts" => "Confiar nos Scripts",
         "Undo Changes" => "Desfazer Alterações",
         "Use current selection as example" => "Usar a seleção atual como exemplo",
-        "When results would land on cells that hold data:" => "Quando os resultados caírem em células que já têm dados:",
+        "When results would land on cells that hold data:" => "Quando as células de destino já contiverem dados:",
         "Write a new macro with this name" => "Escrever uma nova macro com este nome",
         "Constraint Operator" => "Operador de restrição",
         "Visible sheets" => "Planilhas visíveis",
@@ -1453,7 +1455,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Sampling Method:" => "Método de amostragem:",
         "Number of Samples:" => "Número de amostras:",
         "Period:" => "Período:",
-        "Inverse" => "Inversa",
+        "Inverse" => "Transformada inversa",
         "Variable 1 Variance (known):" => "Variância da variável 1 (conhecida):",
         "Variable 2 Variance (known):" => "Variância da variável 2 (conhecida):",
         "Paste at:" => "Colar em:",
@@ -1462,7 +1464,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "List range:" => "Intervalo da lista:",
         "Criteria range (optional):" => "Intervalo de critérios (opcional):",
         "Copy to:" => "Copiar para:",
-        "Unique rows only" => "Somente linhas exclusivas",
+        "Unique rows only" => "Somente linhas distintas",
         "Top row" => "Linha superior",
         "Left column" => "Coluna esquerda",
         "Bottom row" => "Linha inferior",
@@ -1483,7 +1485,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
             "Evolutivo: busca genética para modelos não suaves. Cada célula variável precisa de limites."
         }
         "First row holds column names" => "A primeira linha contém os nomes das colunas",
-        "Grab bag" => "Misturado",
+        "Grab bag" => "Lista de nomes",
         "GRG Nonlinear: a local optimum of a smooth model, from the current values." => {
             "GRG Não Linear: um ótimo local de um modelo suave, a partir dos valores atuais."
         }
@@ -1494,16 +1496,16 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Maximum Generations without Improvement:" => "Máximo de Gerações sem Melhoria:",
         "Mutation Rate:" => "Taxa de Mutação:",
         "Needs an optimal or converged solution: Solver stopped before reaching one." => {
-            "Requer uma solução ótima ou convergida: o Solver parou antes de chegar a uma."
+            "É preciso obter uma solução ótima ou atingir a convergência. O Solver parou antes disso."
         }
         "Needs Simplex LP or GRG Nonlinear, a Max or Min objective and no integer constraints." => {
-            "Requer LP Simplex ou GRG Não Linear, um objetivo Máx ou Mín e nenhuma restrição de inteiro."
+            "Requer LP Simplex ou GRG Não Linear, objetivo Máx ou Mín e nenhuma restrição de integralidade."
         }
         "Population Size:" => "Tamanho da População:",
         "Random Seed:" => "Semente Aleatória:",
         "range" => "intervalo",
         "{range} already holds data. Replace it with the model?" => "{range} já contém dados. Substituir pelo modelo?",
-        "Require Bounds on Variables" => "Exigir Limites nas Variáveis",
+        "Require Bounds on Variables" => "Exigir limites para as variáveis",
         "row" => "linha",
         "Run a command" => "Executar um comando",
         "Run a macro" => "Executar uma macro",
@@ -1513,7 +1515,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Sensitivity" => "Sensibilidade",
         "Simplex LP" => "LP Simplex",
         "Simplex LP: for linear models; integer and binary constraints by branch and bound." => {
-            "LP Simplex: para modelos lineares; restrições de inteiro e binário por ramificação e limite."
+            "LP Simplex: para modelos lineares. Usa o método de ramificação e limitação para restrições de integralidade e restrições binárias."
         }
         "single cell" => "célula única",
         "Solver Options" => "Opções do Solver",
@@ -1529,8 +1531,8 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Paste List" => "Colar Lista",
         "Paste name" => "Colar nome",
         "Paste Names…" => "Colar Nomes…",
-        "Reading direction" => "Direção da leitura",
-        "Split tabs" => "Dividir guias",
+        "Reading direction" => "Direção de leitura",
+        "Split tabs" => "Ajustar a largura da área de guias",
         "Locking cells or hiding formulas has no effect until you protect the worksheet (Review › Protect Sheet)." => {
             "Bloquear células ou ocultar fórmulas não tem efeito até você proteger a planilha (Revisão › Proteger Planilha)."
         }
@@ -1612,14 +1614,14 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Oval" => "Elipse",
         "Triangle" => "Triângulo",
         "Arrow" => "Seta",
-        "Column" => "Colunas",
+        "Column" => "Coluna",
         "Bar" => "Barras",
         "Bubble" => "Bolhas",
         "Stock" => "Ações",
         "Treemap" => "Mapa de Árvore",
         "Sunburst" => "Explosão Solar",
         "Box & Whisker" => "Diagrama de caixa e bigodes",
-        "Win/Loss" => "Ganhos/Perdas",
+        "Win/Loss" => "Ganho/perda",
         // PivotTable Fields pane and its field menus.
         "PivotTable Fields" => "Campos da Tabela Dinâmica",
         "Choose fields to add to report:" => "Escolha os campos para adicionar ao relatório:",
@@ -1644,9 +1646,9 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Summarize by Average" => "Resumir por Média",
         "Summarize by Max" => "Resumir por Máximo",
         "Summarize by Min" => "Resumir por Mínimo",
-        "Show as No Calculation" => "Mostrar como Sem Cálculo",
+        "Show as No Calculation" => "Mostrar sem cálculo",
         "Show as % of Grand Total" => "Mostrar como % do Total Geral",
-        "Show as Running Total" => "Mostrar como Soma Acumulada",
+        "Show as Running Total" => "Mostrar como total acumulado",
         "Show as Rank" => "Mostrar como Classificação",
         // File › Print printer settings and status.
         "Printer" => "Impressora",
@@ -1680,7 +1682,7 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
             "Início da previsão (uma data ou um número do histórico; em branco: após o último ponto):"
         }
         "Protect workbook for: Structure (sheets can't be added, moved, renamed, hidden or deleted)." => {
-            "Proteger a pasta de trabalho para: Estrutura (não é possível adicionar, mover, renomear, ocultar nem excluir planilhas)."
+            "Proteger a estrutura da pasta de trabalho (impede adicionar, mover, renomear, ocultar ou excluir planilhas)."
         }
         "There's a problem with this formula: {error}" => "Há um problema com esta fórmula: {error}",
         "unexpected {token}" => "{token} inesperado",
@@ -1703,7 +1705,9 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "expected `,`, `;` or `}`, found {token}" => "esperado `,`, `;` ou `}`, encontrado {token}",
         "expected a reference after the sheet name, found {token}" => "esperada uma referência depois do nome da planilha, encontrado {token}",
         "expected a number in array, found {token}" => "esperado um número na matriz, encontrado {token}",
-        "array constants may only contain constants, found {token}" => "constantes de matriz só podem conter constantes, encontrado {token}",
+        "array constants may only contain constants, found {token}" => {
+            "constantes de matriz só podem conter valores constantes. Foi encontrado {token}"
+        }
         "end of formula" => "fim da fórmula",
         _ => return None,
     })
