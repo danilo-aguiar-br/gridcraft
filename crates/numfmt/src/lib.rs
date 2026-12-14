@@ -132,6 +132,17 @@ fn too_long(code: &str) -> bool {
     code.len() > MAX_FORMAT_CODE_CHARS && code.chars().count() > MAX_FORMAT_CODE_CHARS
 }
 
+impl Section {
+    /// A system tag overrides the date and time fields of the written code.
+    fn system_date_shape(&self) -> Option<(bool, bool)> {
+        match self.locale {
+            LocaleTag::LongDate => Some((true, false)),
+            LocaleTag::LongTime => Some((false, true)),
+            LocaleTag::None | LocaleTag::Lcid(_) => None,
+        }
+    }
+}
+
 impl NumberFormat {
     /// Parses a format code. Never fails: unknown or malformed parts degrade to literal text, and
     /// a code longer than [`MAX_FORMAT_CODE_CHARS`] characters, or one Excel rejects for a
@@ -206,16 +217,22 @@ impl NumberFormat {
         self.inner.sections.get(..self.inner.num_sections).unwrap_or(&[])
     }
 
-    /// True when the code contains date or time tokens.
+    /// True when a numeric section displays a date or time.
     pub fn is_date(&self) -> bool {
-        self.num_sections().iter().any(|s| s.kind == SecKind::Date)
+        self.num_sections().iter().any(|s| s.kind == SecKind::Date || s.system_date_shape().is_some())
     }
 
     /// For a date or time format, whether the section that formats `value` shows calendar parts (year, month,
     /// day) and whether it shows time parts, as `(date, time)`. `None` for any other format and for
     /// elapsed-time codes like `[h]:mm`, whose value is a duration, not a moment.
     pub fn date_shape(&self, value: f64) -> Option<(bool, bool)> {
-        let s = self.select(value).map(|(s, _)| s).filter(|s| s.kind == SecKind::Date)?;
+        let (s, _) = self.select(value)?;
+        if let Some(shape) = s.system_date_shape() {
+            return Some(shape);
+        }
+        if s.kind != SecKind::Date {
+            return None;
+        }
         let parts = || s.toks.iter().filter_map(|t| if let Tok::Date(d) = t { Some(*d) } else { None });
         if parts().any(|d| matches!(d, DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_))) {
             return None;
@@ -224,7 +241,7 @@ impl NumberFormat {
     }
 
     pub fn is_percent(&self) -> bool {
-        self.num_sections().iter().any(|s| s.kind == SecKind::Number && s.percent > 0)
+        self.num_sections().iter().any(|s| s.kind == SecKind::Number && s.percent > 0 && s.system_date_shape().is_none())
     }
 
     /// True for a pure text format such as `@`.
@@ -245,6 +262,9 @@ impl NumberFormat {
             return FormatKind::Special;
         }
         let Some(s) = self.inner.sections.first() else { return FormatKind::Custom };
+        if let Some((calendar, _)) = s.system_date_shape() {
+            return if calendar { FormatKind::Date } else { FormatKind::Time };
+        }
         match s.kind {
             SecKind::General => return FormatKind::General,
             SecKind::Text => return FormatKind::Text,
@@ -317,12 +337,8 @@ impl NumberFormat {
         // `[$-F800]` and `[$-F400]` show the region's long date or time instead of the section.
         // The region's own codes carry no such tag, so this recurses once at most. A section
         // that drops the sign (`0;[$-F800]` for a negative) hands over the absolute value.
-        let system_code = match sec.locale {
-            LocaleTag::LongDate => Some(region.long_date),
-            LocaleTag::LongTime => Some(region.long_time),
-            LocaleTag::None | LocaleTag::Lcid(_) => None,
-        };
-        if let Some(code) = system_code {
+        if let Some((calendar, _)) = sec.system_date_shape() {
+            let code = if calendar { region.long_date } else { region.long_time };
             let shown = if drop_sign { n.abs() } else { n };
             let (mut f, overflow) = NumberFormat::parse_cached(code).format_number(shown, sys, full, region);
             f.color = sec.color.or(f.color);
@@ -374,7 +390,7 @@ impl NumberFormat {
         }
         let Some(sec) = self.rounding_section(n) else { return n };
         // A `[$-F800]`/`[$-F400]` section shows the region's long date or time, never its digits.
-        if sec.kind != SecKind::Number || matches!(sec.locale, LocaleTag::LongDate | LocaleTag::LongTime) {
+        if sec.kind != SecKind::Number || sec.system_date_shape().is_some() {
             return n;
         }
         let Some(m) = render::shown_value(sec, n) else { return n };
@@ -411,7 +427,7 @@ impl NumberFormat {
         } else {
             0
         };
-        let empty = |s: &Section| s.toks.is_empty() && s.color.is_none() && s.cond.is_none();
+        let empty = |s: &Section| s.toks.is_empty() && s.color.is_none() && s.cond.is_none() && s.system_date_shape().is_none();
         secs.get(slot..)?.iter().find(|s| !empty(s))
     }
 
