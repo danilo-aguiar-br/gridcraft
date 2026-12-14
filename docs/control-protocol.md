@@ -89,7 +89,7 @@ connection; nothing sent after it runs. Blank lines are skipped.
 | `app.open` / `app.save` / `app.quit` | `{path, password?}` / `{path?}` | Files and lifetime. `password` opens a password-protected workbook; without it, such a workbook returns an error (never a dialog) |
 
 Commands that read or write CSV (`file.open`, `file.save`, `file.saveAs`, `file.saveBytes`, `file.exportCsv`, `data.fromTextCsv`, `data.getData`) use canonical en-US numbers and dates unless their params carry `region`, a locale tag such as `"pt-BR"`; an unknown tag is an error.
-With `values: true`, `file.exportCsv` writes raw values regardless of region, using full-precision numbers, ISO 8601 dates and times, and TRUE/FALSE.
+With `values: true`, `file.exportCsv` still validates the region but writes raw values using full-precision numbers, ISO 8601 dates and times, and TRUE/FALSE. For example, `1234.5` remains `1234.5` even with `region: "pt-BR"`.
 
 ### Screenshot budgets
 
