@@ -182,8 +182,12 @@ impl SheetApp {
             return true;
         }
         // An entry of the cell's validation list is entered as the list spells it: `#N/D` from
-        // `OK,#N/D` is that text, and its English spelling would be refused.
-        let listed = ed.list.as_ref().is_some_and(|l| l.items.iter().any(|i| i.eq_ignore_ascii_case(&text)));
+        // `OK,#N/D` is that text, and its English spelling would be refused. `'#N/D`, as Ctrl+'
+        // copies that text, is the same entry.
+        let quoted = text.strip_prefix('\'').filter(|t| formula_locale::localized_constant(t, ed.locale).is_some());
+        let entry = quoted.unwrap_or(&text);
+        let listed = ed.list.as_ref().is_some_and(|l| l.items.iter().any(|i| i.eq_ignore_ascii_case(entry)));
+        let text = if listed { entry.to_string() } else { text };
         let doc = self.session.active().filter(|_| !listed);
         let text = match doc.map(|d| formula_locale::canonical(&text, ed.locale, &d.wb, ed.sheet, ed.cell)) {
             Some(Ok(text)) => text,

@@ -65,7 +65,7 @@ pub(crate) fn canonical(
 
 /// The English spelling of a logical or error value typed on its own by its localized name
 /// (`#N/D` is `#N/A`). The engine reads the English spellings itself, so they give `None`.
-fn localized_constant(text: &str, locale: FormulaLocale) -> Option<&'static str> {
+pub(crate) fn localized_constant(text: &str, locale: FormulaLocale) -> Option<&'static str> {
     if let Some(value) = locale.boolean_alias(text) {
         return Some(FormulaLocale::En.boolean_name(value));
     }
@@ -151,6 +151,14 @@ pub(crate) fn entry_text(wb: &Workbook, sheet: usize, at: gridcraft_engine::core
         }
         if let Some(name) = value_name(&cell.value, locale) {
             return name.to_string();
+        }
+        // Text that `canonical` would read as a value keeps an apostrophe, as English text does.
+        if locale == FormulaLocale::Pt
+            && let Value::Text(text) = &cell.value
+            && wb.styles.get(cell.style).num_fmt.as_str() != "@"
+            && localized_constant(text.trim(), locale).is_some()
+        {
+            return format!("'{text}");
         }
     }
     gridcraft_engine::display::edit_text(wb, sh, at)
