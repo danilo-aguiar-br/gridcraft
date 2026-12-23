@@ -41,9 +41,9 @@ pub(crate) fn canonical(
         return Ok(format!("={}", formula::print(&expr?)));
     }
     if locale == FormulaLocale::Pt
-        && let Some(value) = locale.boolean_alias(body.trim())
+        && let Some(constant) = localized_constant(body.trim(), locale)
     {
-        // Confirming an existing text cell unchanged must not convert it to a logical value.
+        // Confirming an existing text cell unchanged must not convert it to a logical or error value.
         if let Some(existing) = wb.sheet(sheet).and_then(|sh| sh.cell(cell))
             && existing.formula.is_none()
             && existing.py.is_none()
@@ -52,7 +52,7 @@ pub(crate) fn canonical(
         {
             return Ok(format!("'{body}"));
         }
-        return Ok(FormulaLocale::En.boolean_name(value).to_string());
+        return Ok(constant.to_string());
     }
     // A number typed with the formula language's decimal separator is handed on with the
     // workbook region's, which is what `cell.set` reads: Spanish formulas in an en-US workbook
@@ -61,6 +61,17 @@ pub(crate) fn canonical(
         return Ok(body.trim().replace(locale.decimal_separator(), &wb.input_region().decimal.to_string()));
     }
     Ok(text.to_string())
+}
+
+/// The English spelling of a logical or error value typed on its own by its localized name
+/// (`#N/D` is `#N/A`). The engine reads the English spellings itself, so they give `None`.
+fn localized_constant(text: &str, locale: FormulaLocale) -> Option<&'static str> {
+    if let Some(value) = locale.boolean_alias(text) {
+        return Some(FormulaLocale::En.boolean_name(value));
+    }
+    let (error, len) = locale.error_prefix(text)?;
+    let english = error.as_str();
+    (len == text.chars().count() && !formula::same_name(text, english)).then_some(english)
 }
 
 /// Presents a failed localized formula entry without exposing parser token internals.
@@ -111,17 +122,38 @@ fn unexpected_function_argument_start(body: &str, pos: usize, error: &ParseError
 }
 
 pub(crate) fn display(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: usize) -> String {
-    // English (and every language without a formula table) shows the stored text, `_xludf.`
-    // prefixes aside, and skips a parse per frame.
+    hide_udf_prefix(&localized(text, locale, wb, sheet), locale)
+}
+
+/// A stored formula in `locale`'s syntax, `_xludf.` prefixes included.
+fn localized(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: usize) -> String {
+    // English (and every language without a formula table) shows the stored text and skips a
+    // parse per frame.
     if locale == FormulaLocale::En {
-        return hide_udf_prefix(text, locale);
+        return text.to_string();
     }
     let Some(body) = text.strip_prefix('=') else { return text.to_string() };
-    let shown = formula::parse(body)
+    formula::parse(body)
         .and_then(|expr| formula::print_input(&expr, locale, |name| wb.name(name, sheet).is_some() || wb.table(name).is_some()))
         .map(|body| format!("={body}"))
-        .unwrap_or_else(|_| text.to_string());
-    hide_udf_prefix(&shown, locale)
+        .unwrap_or_else(|_| text.to_string())
+}
+
+/// The content of `at` as it would be typed in `locale`, for entering it in another cell. A
+/// formula keeps its `_xludf.` prefixes, which tell a user-defined call from the built-in of the
+/// same name.
+pub(crate) fn entry_text(wb: &Workbook, sheet: usize, at: gridcraft_engine::core::CellRef, locale: FormulaLocale) -> String {
+    let Some(sh) = wb.sheet(sheet) else { return String::new() };
+    // Python code and pictures have no localized spelling.
+    if let Some(cell) = sh.cell(at).filter(|c| c.py.is_none() && !sh.cell_pictures.contains_key(&at)) {
+        if cell.formula.is_some() {
+            return localized(&cell.input_text(), locale, wb, sheet);
+        }
+        if let Some(name) = value_name(&cell.value, locale) {
+            return name.to_string();
+        }
+    }
+    gridcraft_engine::display::edit_text(wb, sh, at)
 }
 
 /// The grid and formula bar share the same display names for Portuguese values.

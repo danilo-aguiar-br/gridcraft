@@ -384,13 +384,11 @@ impl EditState {
         if self.python || !self.is_formula() {
             return;
         }
-        let before = self.text.get(..self.byte_caret()).unwrap_or("");
-        let word: String =
-            before.chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_').collect::<String>().chars().rev().collect();
-        if word.is_empty() || word.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        let word = name_before(self.text.get(..self.byte_caret()).unwrap_or(""));
+        if word.is_empty() || word.starts_with(|c: char| c.is_ascii_digit()) {
             return;
         }
-        let u = word.to_ascii_uppercase();
+        let u = word.to_uppercase();
         // Not after a column letter of a reference like A1 (digits follow) – fine either way.
         self.autocomplete = names.iter().filter(|n| n.starts_with(&u)).take(12).cloned().collect();
         if self.autocomplete.len() == 1 && self.autocomplete[0] == u {
@@ -403,9 +401,7 @@ impl EditState {
     pub fn accept_autocomplete(&mut self) -> bool {
         let Some(name) = self.autocomplete.get(self.ac_index).cloned() else { return false };
         let caret_b = self.byte_caret();
-        let before = self.text.get(..caret_b).unwrap_or("");
-        let wlen: usize = before.chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_').map(char::len_utf8).sum();
-        let start = caret_b - wlen;
+        let start = caret_b - name_before(self.text.get(..caret_b).unwrap_or("")).len();
         let (Some(a), Some(b)) = (self.text.get(..start), self.text.get(caret_b..)) else { return false };
         self.text = format!("{a}{name}({b}");
         self.caret = self.text.get(..start + name.len() + 1).map(|s| s.chars().count()).unwrap_or(0);
@@ -433,12 +429,11 @@ impl EditState {
             return false;
         }
         let head = before.strip_suffix('(').unwrap_or(before);
-        let name: String =
-            head.chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_').collect::<String>().chars().rev().collect();
+        let name = name_before(head);
         if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
             return false;
         }
-        let Some(signature) = crate::formula_locale::signature(&name, self.locale, language) else { return false };
+        let Some(signature) = crate::formula_locale::signature(name, self.locale, language) else { return false };
         let sep = self.locale.list_separator();
         let inner = signature.split_once('(').map(|(_, rest)| rest.trim_end().trim_end_matches(')')).unwrap_or("");
         let args: Vec<&str> = inner.split(sep).map(|a| a.trim().trim_start_matches('[').trim_end_matches(']')).filter(|a| !a.is_empty()).collect();
@@ -461,12 +456,8 @@ impl EditState {
         let before = self.text.get(..self.byte_caret())?;
         let mut depth = 0i32;
         let mut arg = 0usize;
-        let chars: Vec<char> = before.chars().collect();
         let mut in_str = false;
-        let mut i = chars.len();
-        while i > 0 {
-            i -= 1;
-            let c = chars[i];
+        for (i, c) in before.char_indices().rev() {
             if c == '"' {
                 in_str = !in_str;
                 continue;
@@ -479,14 +470,7 @@ impl EditState {
                 '{' | '[' => depth -= 1,
                 '(' => {
                     if depth == 0 {
-                        let name: String = chars[..i]
-                            .iter()
-                            .rev()
-                            .take_while(|c| c.is_ascii_alphanumeric() || **c == '.' || **c == '_')
-                            .collect::<String>()
-                            .chars()
-                            .rev()
-                            .collect();
+                        let name = name_before(before.get(..i)?);
                         if name.is_empty() {
                             return None;
                         }
@@ -519,12 +503,25 @@ impl EditState {
     }
 }
 
-/// References in formula text with their byte spans and colour index (same reference text ⇒
-/// same colour), for colouring the editor and outlining ranges on the grid.
+/// The function name that ends `before`, as typed: localized names have accented letters
+/// (`MÉDIA`). Empty when `before` ends with anything else.
+fn name_before(before: &str) -> &str {
+    let part_of_name = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_');
+    before.get(before.trim_end_matches(part_of_name).len()..).unwrap_or("")
+}
+
+/// [`formula_refs_in`] for a formula in the canonical English syntax.
 pub fn formula_refs(text: &str) -> Vec<(usize, usize, RangeRef, Option<String>, usize)> {
+    formula_refs_in(text, Default::default())
+}
+
+/// References in formula text, written in `locale`'s syntax, with their byte spans and colour
+/// index (same reference text ⇒ same colour), for colouring the editor and outlining ranges on
+/// the grid.
+pub fn formula_refs_in(text: &str, locale: gridcraft_engine::formula::FormulaLocale) -> Vec<(usize, usize, RangeRef, Option<String>, usize)> {
     let body = text.strip_prefix('=').or_else(|| text.strip_prefix('+')).unwrap_or(text);
     let offset = text.len() - body.len();
-    let Ok(toks) = gridcraft_engine::formula::lexer::tokenize(body) else { return vec![] };
+    let Ok(toks) = gridcraft_engine::formula::lexer::tokenize_locale(body, locale) else { return vec![] };
     let mut out: Vec<(usize, usize, RangeRef, Option<String>, usize)> = Vec::new();
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut i = 0;

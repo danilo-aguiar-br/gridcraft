@@ -368,7 +368,12 @@ pub(crate) fn dispatch(app: &mut SheetApp, ctx: &egui::Context, key: Key, physic
         Shortcut::FormulaAbove | Shortcut::ValueAbove => {
             let Some(above) = active.row.checked_sub(1).map(|r| CellRef::new(r, active.col)) else { return true };
             let text = if shortcut == Shortcut::FormulaAbove {
-                app.session.active().map(|d| gridcraft_engine::display::edit_text(&d.wb, sh, above)).unwrap_or_default()
+                let Some(d) = app.session.active() else { return true };
+                // As with F2, a hidden formula's source isn't loaded into an edit.
+                if gridcraft_engine::display::formula_hidden(&d.wb, sh, above) {
+                    return true;
+                }
+                crate::formula_locale::entry_text(&d.wb, d.wb.active_sheet(), above, app.ui.language.formula_locale())
             } else {
                 app.session
                     .active()

@@ -63,7 +63,7 @@ impl SheetApp {
         } else {
             match sh.cell(at) {
                 Some(c) if c.formula.is_some() => formula_locale::display(&c.input_text(), locale, &d.wb, d.wb.active_sheet()),
-                _ => gridcraft_engine::display::edit_text(&d.wb, sh, at),
+                _ => formula_locale::entry_text(&d.wb, d.wb.active_sheet(), at, locale),
             }
         };
         let (text, replace) = match text {
@@ -181,7 +181,11 @@ impl SheetApp {
             self.message = Some(("GridCraft".into(), m));
             return true;
         }
-        let text = match self.session.active().map(|d| formula_locale::canonical(&text, ed.locale, &d.wb, ed.sheet, ed.cell)) {
+        // An entry of the cell's validation list is entered as the list spells it: `#N/D` from
+        // `OK,#N/D` is that text, and its English spelling would be refused.
+        let listed = ed.list.as_ref().is_some_and(|l| l.items.iter().any(|i| i.eq_ignore_ascii_case(&text)));
+        let doc = self.session.active().filter(|_| !listed);
+        let text = match doc.map(|d| formula_locale::canonical(&text, ed.locale, &d.wb, ed.sheet, ed.cell)) {
             Some(Ok(text)) => text,
             Some(Err(error)) => {
                 let message = if ed.locale == gridcraft_engine::formula::FormulaLocale::En {
