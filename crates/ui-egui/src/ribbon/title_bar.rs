@@ -63,7 +63,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
             let action = |ui: &mut Ui, icon, label: &str, width, visible, enabled| {
                 if visible {
                     let response = icon_button(ui, icon, if enabled { t.text_dim } else { t.text_disabled }, label, vec2(width, ch));
-                    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, lang.tr(label)));
+                    // Save keeps its tooltip's name, shortcut included, so it differs from the dialogs' own Save buttons.
+                    let name = (label != "Save").then(|| lang.tr(label).to_owned());
+                    response.widget_info(|| egui::WidgetInfo { enabled, label: name.clone(), ..egui::WidgetInfo::new(egui::Role::Button) });
                     response
                 } else {
                     ui.add_enabled(enabled, egui::Button::new(lang.tr(label)))
@@ -162,10 +164,12 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
             };
             if show_autosave {
                 // AutoSave toggle (saves after each change when the workbook has a file).
-                ui.label(egui::RichText::new(app.ui.language.tr("AutoSave")).font(theme::ui_font(12.5)).color(t.text_dim));
+                let label = ui.label(egui::RichText::new(app.ui.language.tr("AutoSave")).font(theme::ui_font(12.5)).color(t.text_dim));
                 let on = app.ui.autosave;
                 let (r, resp) = ui.allocate_exact_size(vec2(30.0, 16.0), Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, lang.tr("AutoSave")));
+                // After `widget_info`, whose own name would win over the visible label.
+                let resp = resp.labelled_by(label.id);
                 ui.painter().rect_filled(r, 8.0, if on { t.accent } else { Color32::TRANSPARENT });
                 ui.painter().rect_stroke(r, 8.0, Stroke::new(1.0, if on { t.accent } else { t.text_dim }), StrokeKind::Inside);
                 let knob = if on { pos2(r.right() - 8.0, r.center().y) } else { pos2(r.left() + 8.0, r.center().y) };
