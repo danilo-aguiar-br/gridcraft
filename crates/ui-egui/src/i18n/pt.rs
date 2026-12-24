@@ -611,6 +611,45 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "New title (Modify):" => "Novo título (Modificar):",
         "Remove the password (Modify)" => "Remover a senha (Modificar)",
         "'{file}' is protected." => "'{file}' está protegido.",
+        "'{file}' is reserved by its author. Enter the password to modify it, or open it read-only." => {
+            "'{file}' está reservado pelo autor. Digite a senha para modificá-lo ou abra-o somente para leitura."
+        }
+        "This workbook asks to open the address below. Links can lead to harmful sites or start other programs: open it only if you trust the workbook." => {
+            "Esta pasta de trabalho pede para abrir o endereço abaixo. Links podem levar a sites perigosos ou iniciar outros programas: abra-o só se confiar na pasta de trabalho."
+        }
+        "May use files through: {list}" => "Pode usar arquivos por meio de: {list}",
+        "The password is incorrect." => "A senha está incorreta.",
+        "The password is incorrect. Check that Caps Lock is off and try again." => {
+            "A senha está incorreta. Verifique se o Caps Lock está desligado e tente de novo."
+        }
+        "This workbook is password-protected. Saving it as an Excel workbook keeps the password." => {
+            "Esta pasta de trabalho é protegida por senha. Salvar como pasta de trabalho do Excel mantém a senha."
+        }
+        "This window edits one workbook: New, Open and Close are not available here." => {
+            "Esta janela edita uma única pasta de trabalho: Novo, Abrir e Fechar não estão disponíveis aqui."
+        }
+        "This workbook is password-protected, and this format can't keep the password: anyone can open the saved file. Save it as an Excel workbook (.xlsx) to keep the password." => {
+            "Esta pasta de trabalho é protegida por senha, e este formato não mantém a senha: qualquer pessoa pode abrir o arquivo salvo. Salve como pasta de trabalho do Excel (.xlsx) para manter a senha."
+        }
+        "An .xlsx file can't keep that a sheet is left out of whole-workbook printing. Once the file is opened again, these sheets print with the others: {list}." => {
+            "Um arquivo .xlsx não guarda que uma planilha fica fora da impressão da pasta inteira. Quando o arquivo for aberto de novo, estas planilhas serão impressas com as outras: {list}."
+        }
+        " (and {more} more)" => " (e mais {more})",
+        " A GridCraft workbook (.json) keeps it." => " Uma pasta de trabalho do GridCraft (.json) mantém isso.",
+        "is reserved by its author and open read-only. Save As to another file." => {
+            "está reservado pelo autor e aberto somente para leitura. Use Salvar Como para gravar em outro arquivo."
+        }
+        "'{file}' is password-protected. Enter its password to open it." => "'{file}' é protegido por senha. Digite a senha para abri-lo.",
+        "'{file}' is a legacy binary file but not an Excel workbook (no workbook stream). GridCraft can't open it." => {
+            "'{file}' é um arquivo binário antigo, mas não é uma pasta de trabalho do Excel (sem o fluxo Workbook). O GridCraft não consegue abri-lo."
+        }
+        "'{file}' uses {scheme} encryption, which GridCraft can't open yet. Remove the password in Excel and try again." => {
+            "'{file}' usa a criptografia {scheme}, que o GridCraft ainda não abre. Remova a senha no Excel e tente de novo."
+        }
+        "the encrypted file is damaged ({detail})." => "o arquivo criptografado está danificado ({detail}).",
+        "We can't open '{file}': {error}" => "Não foi possível abrir '{file}': {error}",
+        "We can't import '{file}': {error}" => "Não foi possível importar '{file}': {error}",
+        "Built from {commit}" => "Compilado a partir de {commit}",
         "Unhide sheet:" => "Reexibir planilha:",
         "Hidden: {sheets}" => "Ocultas: {sheets}",
         "All" => "Tudo",

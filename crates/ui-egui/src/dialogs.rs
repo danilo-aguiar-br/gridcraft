@@ -556,7 +556,7 @@ impl Dialog {
                     "Allow Edit Ranges",
                     "review.allowEditRanges",
                     vec![
-                        Note(format!("Ranges that stay editable when the sheet is protected:\n{summary}")),
+                        Note(format!("{}\n{summary}", app.ui.language.tr("Ranges that stay editable when the sheet is protected:"))),
                         Choice {
                             key: "action",
                             label: "Action",
@@ -605,7 +605,10 @@ impl Dialog {
                         "Password",
                         "file.open",
                         vec![
-                            Note(format!("'{file}' is reserved by its author. Enter the password to modify it, or open it read-only.")),
+                            Note(app.ui.language.tr_fill(
+                                "'{file}' is reserved by its author. Enter the password to modify it, or open it read-only.",
+                                &[("file", &file)],
+                            )),
                             Password { key: "modifyPassword", label: "Password:" },
                             Check { key: "readOnly", label: "Read Only" },
                         ],
@@ -617,7 +620,11 @@ impl Dialog {
                     "openPassword",
                     "Password",
                     "file.open",
-                    vec![Note(format!("'{file}' is protected.")), Password { key: "password", label: "Password:" }],
+                    // Translated before the name goes in: the catalog's key is the template.
+                    vec![
+                        Note(app.ui.language.tr_fill("'{file}' is protected.", &[("file", &file)])),
+                        Password { key: "password", label: "Password:" },
+                    ],
                     values,
                 )
             }
@@ -722,8 +729,12 @@ impl Dialog {
             "openLink" => {
                 let url = params.get("url").and_then(Json::as_str).unwrap_or_default().to_string();
                 let mut d = Dialog::custom("openLink", "Open Hyperlink", json!({"url": url}));
+                // Translated before the address goes in, which is shown as it is.
                 d.fields = vec![Note(format!(
-                    "This workbook asks to open the address below. Links can lead to harmful sites or start other programs: open it only if you trust the workbook.\n\n{url}"
+                    "{}\n\n{url}",
+                    app.ui.language.tr(
+                        "This workbook asks to open the address below. Links can lead to harmful sites or start other programs: open it only if you trust the workbook."
+                    )
                 ))];
                 d.link = Some(url);
                 d

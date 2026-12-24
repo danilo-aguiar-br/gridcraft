@@ -2313,7 +2313,7 @@ fn output_tab(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, ed: &mut Editor) 
     );
     if !ed.draft.permissions.is_empty() {
         ui.add_space(6.0);
-        ui.label(format!("May use files through: {}", ed.draft.permissions.join(", ")));
+        ui.label(lang.tr_fill("May use files through: {list}", &[("list", &ed.draft.permissions.join(", "))]));
     }
 }
 

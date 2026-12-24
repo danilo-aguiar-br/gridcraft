@@ -284,6 +284,9 @@ impl Language {
     /// `None` when no key is translated.
     fn tr_error_pattern(self, message: &str) -> Option<String> {
         let keyed = |key: &str, placeholder: &str, value: &str| self.translated(key).map(|text| text.replace(placeholder, value));
+        if let Some(text) = self.tr_file_error(message) {
+            return Some(text);
+        }
         if let Some(detail) = message.strip_prefix("There's a problem with this formula: ") {
             return keyed("There's a problem with this formula: {error}", "{error}", &self.tr_error(detail));
         }
@@ -301,6 +304,40 @@ impl Language {
         // A quoted token is the text as typed; the end of the formula is described in words.
         let token = if token.starts_with('`') { token } else { self.tr(token) };
         keyed(&format!("{head}, found {{token}}"), "{token}", token)
+    }
+
+    /// Open and save errors that name the file (`'{file}' …`, `We can't open '{file}': {error}`),
+    /// translated through their template with the name, scheme or detail put back as it is.
+    fn tr_file_error(self, message: &str) -> Option<String> {
+        const FILE_TAILS: [&str; 3] = [
+            "'{file}' is password-protected. Enter its password to open it.",
+            "'{file}' is reserved by its author. Enter the password to modify it, or open it read-only.",
+            "'{file}' is a legacy binary file but not an Excel workbook (no workbook stream). GridCraft can't open it.",
+        ];
+        const SCHEME: &str = "'{file}' uses {scheme} encryption, which GridCraft can't open yet. Remove the password in Excel and try again.";
+        const DAMAGED: &str = "the encrypted file is damaged ({detail}).";
+        let filled = |key: &str, values: &[(&str, &str)]| self.translated(key).map(|text| fill(text, values));
+        if let Some(rest) = message.strip_prefix('\'') {
+            for key in FILE_TAILS {
+                if let Some(file) = rest.strip_suffix(&key["'{file}".len()..]) {
+                    return filled(key, &[("file", file)]);
+                }
+            }
+            if let Some((file, scheme)) = rest.split_once("' uses ").and_then(|(f, r)| r.strip_suffix(&SCHEME["'{file}' uses {scheme}".len()..]).map(|s| (f, s))) {
+                return filled(SCHEME, &[("file", file), ("scheme", scheme)]);
+            }
+        }
+        for key in ["We can't open '{file}': {error}", "We can't import '{file}': {error}"] {
+            let head = &key[..key.len() - "{file}': {error}".len()];
+            if let Some((file, detail)) = message.strip_prefix(head).and_then(|r| r.split_once("': ")) {
+                let detail = match detail.strip_prefix("the encrypted file is damaged (").and_then(|d| d.strip_suffix(").")) {
+                    Some(inner) => filled(DAMAGED, &[("detail", inner)]).unwrap_or_else(|| detail.to_string()),
+                    None => self.tr_error(detail),
+                };
+                return filled(key, &[("file", file), ("error", &detail)]);
+            }
+        }
+        None
     }
 
     /// A worksheet function's description in this language, looked up by the English text of the
