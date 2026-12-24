@@ -193,6 +193,7 @@ pub(super) fn replace(s: &mut Session, p: &Json) -> Result<Json> {
     let selection = (str_param(p, "within") == Some("selection")).then(|| s.doc().map(|d| d.selection.clone())).transpose()?;
     let active = s.doc()?.selection.active;
     let mut skipped = 0usize;
+    let before = s.doc()?.wb.clone();
     let n = edit(s, |cx| {
         let sheets: Vec<usize> = if workbook { (0..cx.wb.sheets.len()).collect() } else { vec![cx.wb.active_sheet()] };
         let mut n = 0;
@@ -264,6 +265,10 @@ pub(super) fn replace(s: &mut Session, p: &Json) -> Result<Json> {
         }
         Ok(n)
     })?;
+    // Nothing replaced: the same workbook goes back, so there is no undo step and Redo stays.
+    if n == 0 {
+        s.doc_mut()?.wb = before;
+    }
     if skipped > 0 {
         return Ok(json!({"replaced": n, "skipped": skipped}));
     }
