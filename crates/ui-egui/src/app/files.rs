@@ -1,4 +1,10 @@
 use super::{Json, Notice, NoticeKind, OpenWindow, SaveRequest, SheetApp, clean_error, json};
+use crate::i18n::{fill, unfill};
+
+/// Notice texts that are also catalog keys: [`SheetApp::notice_text`] reads them back to translate them.
+const OPEN_ITEMS: &str = "{count} items in this file were handled differently. First: {first}";
+const AUTOSAVE_HOLD: &str = "AutoSave is on hold for this workbook. {losses}";
+pub(super) const SCAN_STOPPED: &str = "The scan stopped after 100,000 cell visits; some validated cells were not checked for invalid data.";
 
 impl SheetApp {
     pub fn open_path(&mut self, path: &str) {
@@ -58,13 +64,29 @@ impl SheetApp {
             };
             self.notice = Some(Notice { text: text.into(), kind: NoticeKind::Warning, action: Some(("What this means".into(), "macros".into())) });
         } else {
-            let text = if msgs.len() == 1 {
-                msgs[0].to_string()
-            } else {
-                format!("{} items in this file were handled differently. First: {}", msgs.len(), msgs[0])
-            };
+            let text =
+                if msgs.len() == 1 { msgs[0].to_string() } else { fill(OPEN_ITEMS, &[("count", &msgs.len().to_string()), ("first", msgs[0])]) };
             self.notice = Some(Notice { text, kind: NoticeKind::Info, action: None });
         }
+    }
+
+    /// A notice's text in the interface language. [`Notice::text`] itself stays English, as
+    /// automation reads it, so a text built from parts is recognized here and rebuilt.
+    pub(crate) fn notice_text(&self, text: &str) -> String {
+        let lang = self.ui.language;
+        // The scan note joins the notice already shown, once for each scan.
+        let scan = format!(" {SCAN_STOPPED}");
+        let notice = text.trim_end_matches(scan.as_str());
+        let scans = (text.len() - notice.len()) / scan.len();
+        let held = |l: &&gridcraft_engine::cmd::file::SaveLosses| fill(AUTOSAVE_HOLD, &[("losses", &l.messages().join(" "))]) == notice;
+        let shown = if let Some([(_, count), (_, first)]) = unfill(OPEN_ITEMS, notice).as_deref() {
+            lang.tr_fill(OPEN_ITEMS, &[("count", count), ("first", &lang.tr_error(first))])
+        } else if let Some(losses) = self.held_losses.values().find(held) {
+            lang.tr_fill(AUTOSAVE_HOLD, &[("losses", &losses.messages_with(|text| lang.tr(text)).join(" "))])
+        } else {
+            lang.tr_error(notice)
+        };
+        shown + &format!(" {}", lang.tr(SCAN_STOPPED)).repeat(scans)
     }
 
     /// The open windows in order, for the Switch Windows lists.
@@ -136,7 +158,7 @@ impl SheetApp {
             if !losses.is_empty() {
                 let uid = self.session.active().map(|d| d.uid).unwrap_or_default();
                 if self.held_losses.get(&uid) != Some(&losses) {
-                    let text = format!("AutoSave is on hold for this workbook. {}", losses.messages().join(" "));
+                    let text = fill(AUTOSAVE_HOLD, &[("losses", &losses.messages().join(" "))]);
                     self.notice = Some(Notice { text, kind: NoticeKind::Warning, action: Some(("Save…".into(), "saveLoss".into())) });
                     self.held_losses.insert(uid, losses);
                 }

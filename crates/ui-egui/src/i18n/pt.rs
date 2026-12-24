@@ -537,9 +537,13 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "Password" => "Senha",
         "Unhide" => "Reexibir",
         "Paste Special" => "Colar Especial",
-        "Text copied in another program is pasted only as text: choose All or All except borders and no operation, and leave Skip blanks, Transpose and Paste Link off." => {
-            "Só é possível colar o texto copiado de outro programa como texto simples. Escolha “Tudo” ou “Tudo, exceto bordas” e, em Operação, selecione “Nenhum”. Desmarque “Ignorar em branco” e “Transpor” e não use “Colar Vínculo”."
+        "This paste option needs cells copied in GridCraft." => "Esta opção de colagem exige células copiadas no GridCraft.",
+        "Paste Link needs cells copied in GridCraft; text from another app can't be linked." => {
+            "Colar Vínculo exige células copiadas no GridCraft. Não é possível vincular texto de outro programa."
         }
+        "Nothing to paste." => "Não há nada para colar.",
+        "The copied text is too large for Paste Special; use Paste instead." => "O texto copiado é grande demais para o Colar Especial. Use Colar.",
+        "This action won't work on multiple selections." => "Esta ação não funciona em seleções múltiplas.",
         "Series" => "Série",
         "New Comment" => "Novo Comentário",
         "Insert Hyperlink" => "Inserir Hiperlink",
@@ -649,6 +653,26 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "the encrypted file is damaged ({detail})." => "o arquivo criptografado está danificado ({detail}).",
         "We can't open '{file}': {error}" => "Não foi possível abrir '{file}': {error}",
         "We can't import '{file}': {error}" => "Não foi possível importar '{file}': {error}",
+        "{count} items in this file were handled differently. First: {first}" => {
+            "{count} itens deste arquivo foram tratados de forma diferente. Primeiro: {first}"
+        }
+        "This workbook's VBA macros could not be loaded and were dropped, so they will not be in the saved file. Keep the original file." => {
+            "As macros VBA desta pasta de trabalho não puderam ser carregadas e foram descartadas. O arquivo salvo não as terá. Guarde o arquivo original."
+        }
+        "This workbook contains VBA macros. GridCraft keeps them when you save as .xlsm, but does not run them." => {
+            "Esta pasta de trabalho contém macros VBA. O GridCraft as mantém ao salvar como .xlsm, mas não as executa."
+        }
+        "Run Macro" => "Executar Macro",
+        "Debug Macro" => "Depurar Macro",
+        "What this means" => "O que isso significa",
+        "AutoSave is on hold for this workbook. {losses}" => "O Salvamento Automático está em espera nesta pasta de trabalho. {losses}",
+        "Save…" => "Salvar…",
+        "The scan stopped after 100,000 cell visits; some validated cells were not checked for invalid data." => {
+            "A verificação parou após 100.000 visitas a células. Algumas células com validação não foram verificadas."
+        }
+        "The last GridCraft Nightly session did not finish cleanly. Your saved workbooks are as you left them; only unsaved changes are affected." => {
+            "A última sessão do GridCraft Nightly não foi encerrada corretamente. As pastas de trabalho salvas estão como você as deixou. Só as alterações não salvas foram afetadas."
+        }
         "Built from {commit}" => "Compilado a partir de {commit}",
         "Unhide sheet:" => "Reexibir planilha:",
         "Hidden: {sheets}" => "Ocultas: {sheets}",
