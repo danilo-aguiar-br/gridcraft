@@ -405,6 +405,7 @@ pub(super) fn range_fill(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     let input = str_param(p, "input").unwrap_or("").to_string();
+    let text_input = str_param(p, "textInput").unwrap_or(&input);
     let origin = s.doc()?.selection.active;
     edit(s, |cx| {
         cx.entry = true;
@@ -425,7 +426,8 @@ pub(super) fn range_fill(s: &mut Session, p: &Json) -> Result<Json> {
                 let base = match by_style.get(&style) {
                     Some(c) => c.clone(),
                     None => {
-                        let c = input_to_cell(&input, sheet, at, &mut cx.wb)?;
+                        let is_text = cx.wb.styles.get(style).num_fmt.as_str() == "@";
+                        let c = input_to_cell(if is_text { text_input } else { &input }, sheet, at, &mut cx.wb)?;
                         by_style.insert(style, c.clone());
                         c
                     }

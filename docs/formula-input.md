@@ -12,8 +12,17 @@ semicolons, decimals use commas and array columns use backslashes. Names such as
 name. Table specifiers are `[#Tudo]`, `[#Dados]`, `[#Cabeçalhos]`, `[#Totais]` and `[#Esta linha]`,
 with a semicolon between parts as in `Tabela1[[#Cabeçalhos];[Qtd]]`.
 
-Typing `VERDADEIRO` or `FALSO` in a General cell enters a logical value. The grid and formula
-bar show localized logical values and errors such as `#N/D`. A text-formatted cell keeps text.
+Typing `VERDADEIRO`, `FALSO` or a Portuguese error value (`#N/D`, `#VALOR!`, `#NOME?`, `#NÚM!`,
+`#NULO!`, `#DESPEJAR!`) in a General cell enters the logical or error value; other errors keep
+their English spelling. The grid and formula bar show the same names. A text-formatted cell keeps
+text.
+
+If the cell has a list validation with an entry spelled like one of these values, typing that
+entry enters it as text, with or without a dropdown or error alert.
+
+Ctrl+' starts an edit with the formula of the cell above in the interface's formula language,
+references unchanged. Text above that spells one of these values is copied with a leading
+apostrophe, except into a text-formatted cell, so it stays text.
 
 ## Spanish
 
@@ -60,4 +69,6 @@ Stored formulas, XLSX import/export, engine commands, control/API calls, CLI eva
 clipboard exchange retain strict English syntax. This also applies to advanced dialogs such as
 Name Manager and conditional-format rules. Localization happens at the cell/formula-bar editor
 boundary, including filling the selected range with Ctrl+Enter; it does not change the workbook
-format or teach the calculation engine ambiguous aliases.
+format or teach the calculation engine ambiguous aliases. With Ctrl+Enter each cell of the
+selection follows its own format: text-formatted cells keep the entry as typed, and the others
+get the formula or value it stands for, whichever cell is active.

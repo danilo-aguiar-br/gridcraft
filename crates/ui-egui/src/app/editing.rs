@@ -194,6 +194,7 @@ impl SheetApp {
                 })
             });
         let text = if listed { entry.to_string() } else { text };
+        let typed = text.clone();
         let doc = self.session.active().filter(|_| !listed);
         let text = match doc.map(|d| formula_locale::canonical(&text, ed.locale, &d.wb, ed.sheet, ed.cell)) {
             Some(Ok(text)) => text,
@@ -243,7 +244,8 @@ impl SheetApp {
         let r = if unchanged {
             Ok(json!({}))
         } else if fill_selection {
-            self.session.run("range.fill", json!({"input": text}))
+            let params = if listed { json!({"input": text}) } else { self.fill_params(&ed, &typed, text) };
+            self.session.run("range.fill", params)
         } else {
             self.session.run("cell.set", json!({"cell": ed.cell.a1(), "input": text, "array": array}))
         };
@@ -262,6 +264,16 @@ impl SheetApp {
                 false
             }
         }
+    }
+
+    /// Ctrl+Enter's parameters: each selected cell follows its own format, so Text cells get the
+    /// entry as `typed` and the others its English spelling. `entered` is what the edited cell
+    /// gets, which is that spelling unless the cell is a Text one. An entry that can't be
+    /// converted there is handed on as typed, since a selection of Text cells takes any text.
+    fn fill_params(&self, ed: &editor::EditState, typed: &str, entered: String) -> serde_json::Value {
+        let doc = self.session.active().filter(|d| formula_locale::keeps_text(&d.wb, ed.sheet, ed.cell));
+        let input = doc.and_then(|d| formula_locale::converted(typed, ed.locale, &d.wb, ed.sheet, ed.cell).ok()).unwrap_or(entered);
+        if input == typed { json!({"input": input}) } else { json!({"input": input, "textInput": typed}) }
     }
 
     /// After a command, keeps the open draft on its own sheet: a sheet inserted, deleted or moved

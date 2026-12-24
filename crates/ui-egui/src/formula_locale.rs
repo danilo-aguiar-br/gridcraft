@@ -4,7 +4,39 @@ use gridcraft_engine::core::Value;
 use gridcraft_engine::formula::{self, FormulaLocale, ParseError};
 use gridcraft_engine::model::Workbook;
 
+/// What entering `text` in `cell` hands to the engine: the text itself in a Text cell, its English
+/// spelling elsewhere.
 pub(crate) fn canonical(
+    text: &str,
+    locale: FormulaLocale,
+    wb: &Workbook,
+    sheet: usize,
+    cell: gridcraft_engine::core::CellRef,
+) -> Result<String, ParseError> {
+    if keeps_text(wb, sheet, cell) {
+        return Ok(text.to_string());
+    }
+    // Confirming an existing text cell unchanged must not convert it to a logical or error value.
+    if locale == FormulaLocale::Pt
+        && localized_constant(text.trim(), locale).is_some()
+        && let Some(existing) = wb.sheet(sheet).and_then(|sh| sh.cell(cell))
+        && existing.formula.is_none()
+        && existing.py.is_none()
+        && let Value::Text(original) = &existing.value
+        && original.as_ref() == text
+    {
+        return Ok(format!("'{text}"));
+    }
+    converted(text, locale, wb, sheet, cell)
+}
+
+/// Whether `cell` has the Text format, which keeps an entry as typed.
+pub(crate) fn keeps_text(wb: &Workbook, sheet: usize, cell: gridcraft_engine::core::CellRef) -> bool {
+    wb.sheet(sheet).is_some_and(|sh| wb.styles.get(sh.style_id(cell)).num_fmt.as_str() == "@")
+}
+
+/// The English spelling of `text` as typed in `locale`, whatever the format of `cell`.
+pub(crate) fn converted(
     text: &str,
     locale: FormulaLocale,
     wb: &Workbook,
@@ -19,7 +51,7 @@ pub(crate) fn canonical(
     {
         return Ok(stored);
     }
-    if locale == FormulaLocale::En || wb.sheet(sheet).is_some_and(|sh| wb.styles.get(sh.style_id(cell)).num_fmt.as_str() == "@") {
+    if locale == FormulaLocale::En {
         return Ok(text.to_string());
     }
     let body = text;
@@ -32,7 +64,7 @@ pub(crate) fn canonical(
     // in this locale (`-1,5`) is a number. The apostrophe keeps the engine from reading such text
     // again in English syntax.
     if !body.starts_with('=') && !is_number && gridcraft_engine::core::parse::starts_formula(body) {
-        return Ok(canonical(&format!("={body}"), locale, wb, sheet, cell).unwrap_or_else(|_| format!("'{body}")));
+        return Ok(converted(&format!("={body}"), locale, wb, sheet, cell).unwrap_or_else(|_| format!("'{body}")));
     }
     if body.starts_with('=') {
         let known = |name: &str| wb.name(name, sheet).is_some() || wb.table(name).is_some();
@@ -43,15 +75,6 @@ pub(crate) fn canonical(
     if locale == FormulaLocale::Pt
         && let Some(constant) = localized_constant(body.trim(), locale)
     {
-        // Confirming an existing text cell unchanged must not convert it to a logical or error value.
-        if let Some(existing) = wb.sheet(sheet).and_then(|sh| sh.cell(cell))
-            && existing.formula.is_none()
-            && existing.py.is_none()
-            && let Value::Text(original) = &existing.value
-            && original.as_ref() == body
-        {
-            return Ok(format!("'{body}"));
-        }
         return Ok(constant.to_string());
     }
     // A number typed with the formula language's decimal separator is handed on with the
@@ -164,8 +187,7 @@ pub(crate) fn entry_text(
             && let Value::Text(text) = &cell.value
             && localized_constant(text.trim(), locale).is_some()
         {
-            let keeps_text = wb.styles.get(sh.style_id(into)).num_fmt.as_str() == "@";
-            return if keeps_text { text.to_string() } else { format!("'{text}") };
+            return if keeps_text(wb, sheet, into) { text.to_string() } else { format!("'{text}") };
         }
     }
     gridcraft_engine::display::edit_text(wb, sh, at)
