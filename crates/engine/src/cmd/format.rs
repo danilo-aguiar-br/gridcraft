@@ -138,7 +138,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Number Format",
             ["Home", "Number"],
             None,
-            "{range?, format: \"General\"|\"Number\"|\"Currency\"|\"Accounting\"|\"Short Date\"|\"Long Date\"|\"Time\"|\"Percentage\"|\"Fraction\"|\"Scientific\"|\"Text\" | code: \"0.00\"}",
+            "{range?, format: \"General\"|\"Number\"|\"Currency\"|\"Accounting\"|\"Short Date\"|\"Long Date\"|\"Time\"|\"Percentage\"|\"Fraction\"|\"Scientific\"|\"Text\" | code: \"0.00\"} (`code` is the canonical en-US code in every region)",
             has_doc,
             number_format
         ),

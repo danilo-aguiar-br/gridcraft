@@ -71,4 +71,4 @@ Name Manager and conditional-format rules. Localization happens at the cell/form
 boundary, including filling the selected range with Ctrl+Enter; it does not change the workbook
 format or teach the calculation engine ambiguous aliases. With Ctrl+Enter each cell of the
 selection follows its own format: text-formatted cells keep the entry as typed, and the others
-get the formula or value it stands for, whichever cell is active.
+get the formula or value it stands for.

@@ -193,7 +193,7 @@ Stop step, or a failed step, which rolls it back) or is stopped answers with `st
 While a macro is being debugged, its workbook is locked between steps: only `macro.debug`, queries
 (commands that only read), commands that look around (`selection.*`, Select All, `sheet.activate`,
 `sheet.next` and `sheet.previous`, Go To, Go To Special, Find, Copy and the zoom commands), Switch
-Window, Close (which ends the run with its workbook) and Automate › Stop Action run there.
+Window, Close (which ends the run with its workbook) and Stop Action (listed in Search Commands) run there.
 Everything else, undoable or not, saving included, is refused with "Finish or stop the macro
 first", also when another command runs it (stopping Record Actions saves a script), and so is
 `macro.check`, whose dry run runs the macro's steps. Other
