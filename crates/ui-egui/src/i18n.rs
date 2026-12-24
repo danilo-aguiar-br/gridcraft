@@ -323,7 +323,9 @@ impl Language {
                     return filled(key, &[("file", file)]);
                 }
             }
-            if let Some((file, scheme)) = rest.split_once("' uses ").and_then(|(f, r)| r.strip_suffix(&SCHEME["'{file}' uses {scheme}".len()..]).map(|s| (f, s))) {
+            if let Some((file, scheme)) =
+                rest.rsplit_once("' uses ").and_then(|(f, r)| r.strip_suffix(&SCHEME["'{file}' uses {scheme}".len()..]).map(|s| (f, s)))
+            {
                 return filled(SCHEME, &[("file", file), ("scheme", scheme)]);
             }
         }
