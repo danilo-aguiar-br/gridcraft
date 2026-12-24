@@ -307,12 +307,13 @@ impl Language {
     }
 
     /// What a save lost, when the text carries more than its key: the worksheets that print again,
-    /// or the error of a macro that failed after it wrote a file, whose own words stay as they are.
+    /// or an error before the lost password (a macro that failed after it wrote a file), whose own
+    /// words stay as they are.
     fn tr_save_loss(self, message: &str) -> Option<String> {
         const PASSWORD: &str = "This workbook is password-protected, and this format can't keep the password: anyone can open the saved file. Save it as an Excel workbook (.xlsx) to keep the password.";
         const PRINTED: &str = "An .xlsx file can't keep that a sheet is left out of whole-workbook printing. Once the file is opened again, these sheets print with the others: {list}.";
         const JSON: &str = " A GridCraft workbook (.json) keeps it.";
-        if let Some(error) = message.strip_suffix(PASSWORD).filter(|error| error.starts_with("Macro '")) {
+        if let Some(error) = message.strip_suffix(PASSWORD) {
             return self.translated(PASSWORD).map(|text| format!("{error}{text}"));
         }
         let (text, json) = message.strip_suffix(JSON).map_or((message, ""), |text| (text, self.tr(JSON)));
