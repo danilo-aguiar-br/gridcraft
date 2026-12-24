@@ -694,19 +694,36 @@ pub fn notice_bar(app: &mut SheetApp, ui: &mut Ui) {
                 border,
             );
             ui.add_space(6.0);
-            // The buttons take their room first: a notice too long for the window is cut, with the whole text in its tooltip.
+            // The text comes first, for screen readers, and is cut where the buttons start.
+            let font = theme::ui_font(12.5);
+            let close = vec2(20.0, 20.0);
+            let text_width = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), t.text).size().x;
+            let gap = ui.spacing().item_spacing.x;
+            let action_width =
+                notice.action.as_ref().map_or(0.0, |(label, _)| text_width(lang.tr(label)) + 2.0 * ui.spacing().button_padding.x + gap);
+            let room = (ui.available_width() - gap - close.x - action_width).max(0.0);
+            let cut = text_width(&text) > room;
+            let shown = ui.scope(|ui| {
+                ui.set_max_width(room);
+                let label = egui::Label::new(egui::RichText::new(&text).font(font.clone()).color(t.text)).truncate();
+                ui.add(label.show_tooltip_when_elided(false))
+            });
+            if cut {
+                // Not `on_hover_text`: its description would have the whole text, already the label's name, read twice.
+                shown.inner.on_hover_ui(|ui| {
+                    ui.set_max_width(ui.spacing().tooltip_width);
+                    ui.label(&text);
+                });
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if icon_button(ui, Icon::Close, t.text_dim, "Dismiss", vec2(20.0, 20.0)).clicked() {
+                if icon_button(ui, Icon::Close, t.text_dim, "Dismiss", close).clicked() {
                     dismiss = true;
                 }
                 if let Some((label, dialog)) = &notice.action
-                    && ui.button(egui::RichText::new(lang.tr(label)).font(theme::ui_font(12.5))).clicked()
+                    && ui.button(egui::RichText::new(lang.tr(label)).font(font)).clicked()
                 {
                     action = Some((label.clone(), dialog.clone()));
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&text).font(theme::ui_font(12.5)).color(t.text)).truncate());
-                });
             });
         });
     });
