@@ -63,7 +63,7 @@ impl SheetApp {
         } else {
             match sh.cell(at) {
                 Some(c) if c.formula.is_some() => formula_locale::display(&c.input_text(), locale, &d.wb, d.wb.active_sheet()),
-                _ => formula_locale::entry_text(&d.wb, d.wb.active_sheet(), at, locale),
+                _ => formula_locale::entry_text(&d.wb, d.wb.active_sheet(), at, at, locale),
             }
         };
         let (text, replace) = match text {
@@ -183,10 +183,15 @@ impl SheetApp {
         }
         // An entry of the cell's validation list is entered as the list spells it: `#N/D` from
         // `OK,#N/D` is that text, and its English spelling would be refused. `'#N/D`, as Ctrl+'
-        // copies that text, is the same entry.
-        let quoted = text.strip_prefix('\'').filter(|t| formula_locale::localized_constant(t, ed.locale).is_some());
-        let entry = quoted.unwrap_or(&text);
-        let listed = ed.list.as_ref().is_some_and(|l| l.items.iter().any(|i| i.eq_ignore_ascii_case(entry)));
+        // copies that text, is the same entry. A list that reports no errors accepts anything, so
+        // it doesn't tell a listed entry.
+        let entry = text.strip_prefix('\'').unwrap_or(&text);
+        let listed = formula_locale::localized_constant(entry, ed.locale).is_some()
+            && self.session.active().is_some_and(|d| {
+                let rule = d.wb.sheet(ed.sheet).and_then(|sh| sh.validations.iter().find(|v| v.ranges.iter().any(|r| r.contains(ed.cell))));
+                rule.is_some_and(|v| v.kind == gridcraft_engine::model::ValidationKind::List && v.show_error)
+                    && gridcraft_engine::cmd::data::check_validation(&d.wb, ed.sheet, ed.cell, entry).is_none()
+            });
         let text = if listed { entry.to_string() } else { text };
         let doc = self.session.active().filter(|_| !listed);
         let text = match doc.map(|d| formula_locale::canonical(&text, ed.locale, &d.wb, ed.sheet, ed.cell)) {

@@ -139,10 +139,16 @@ fn localized(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: usize) -> 
         .unwrap_or_else(|_| text.to_string())
 }
 
-/// The content of `at` as it would be typed in `locale`, for entering it in another cell. A
-/// formula keeps its `_xludf.` prefixes, which tell a user-defined call from the built-in of the
+/// The content of `at` as it would be typed in `locale` into the cell `into` (`at` itself for F2).
+/// A formula keeps its `_xludf.` prefixes, which tell a user-defined call from the built-in of the
 /// same name.
-pub(crate) fn entry_text(wb: &Workbook, sheet: usize, at: gridcraft_engine::core::CellRef, locale: FormulaLocale) -> String {
+pub(crate) fn entry_text(
+    wb: &Workbook,
+    sheet: usize,
+    at: gridcraft_engine::core::CellRef,
+    into: gridcraft_engine::core::CellRef,
+    locale: FormulaLocale,
+) -> String {
     let Some(sh) = wb.sheet(sheet) else { return String::new() };
     // Python code and pictures have no localized spelling.
     if let Some(cell) = sh.cell(at).filter(|c| c.py.is_none() && !sh.cell_pictures.contains_key(&at)) {
@@ -152,13 +158,14 @@ pub(crate) fn entry_text(wb: &Workbook, sheet: usize, at: gridcraft_engine::core
         if let Some(name) = value_name(&cell.value, locale) {
             return name.to_string();
         }
-        // Text that `canonical` would read as a value keeps an apostrophe, as English text does.
+        // Text that `canonical` would read as a value takes an apostrophe, as English text does. A
+        // cell in Text format keeps what is typed as it is, so there the apostrophe would stay.
         if locale == FormulaLocale::Pt
             && let Value::Text(text) = &cell.value
-            && wb.styles.get(cell.style).num_fmt.as_str() != "@"
             && localized_constant(text.trim(), locale).is_some()
         {
-            return format!("'{text}");
+            let keeps_text = wb.styles.get(sh.style_id(into)).num_fmt.as_str() == "@";
+            return if keeps_text { text.to_string() } else { format!("'{text}") };
         }
     }
     gridcraft_engine::display::edit_text(wb, sh, at)

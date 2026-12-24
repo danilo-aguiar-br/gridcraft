@@ -373,7 +373,8 @@ pub(crate) fn dispatch(app: &mut SheetApp, ctx: &egui::Context, key: Key, physic
                 if gridcraft_engine::display::formula_hidden(&d.wb, sh, above) {
                     return true;
                 }
-                crate::formula_locale::entry_text(&d.wb, d.wb.active_sheet(), above, app.ui.language.formula_locale())
+                let into = sh.merge_at(active).map_or(active, |m| m.start);
+                crate::formula_locale::entry_text(&d.wb, d.wb.active_sheet(), above, into, app.ui.language.formula_locale())
             } else {
                 app.session
                     .active()
