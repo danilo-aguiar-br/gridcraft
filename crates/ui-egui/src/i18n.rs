@@ -479,6 +479,16 @@ pub fn saved_language(ui_json: &serde_json::Value) -> Option<Language> {
     ui_json.get("language").and_then(serde_json::Value::as_str).and_then(Language::parse)
 }
 
+/// The language to start in with a saved `ui.json`, given the system's, and whether it follows the
+/// system. A file without `systemLanguage` holds the language detected when it was written or one
+/// chosen by hand, with no way to tell them apart: the system's own language counts as automatic.
+pub fn startup_language(ui_json: &serde_json::Value, system: Language) -> (Language, bool) {
+    match saved_language(ui_json) {
+        Some(language) => (language, language == system && ui_json.get("systemLanguage").is_none()),
+        None => (system, true),
+    }
+}
+
 /// egui context-data key holding the language of the frame being drawn. Widgets that only get a
 /// `Ui` (not the app) read it to translate their labels; [`set_current`] writes it once per frame.
 fn lang_key() -> egui::Id {
