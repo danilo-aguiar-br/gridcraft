@@ -284,7 +284,7 @@ impl Language {
     /// `None` when no key is translated.
     fn tr_error_pattern(self, message: &str) -> Option<String> {
         let keyed = |key: &str, placeholder: &str, value: &str| self.translated(key).map(|text| text.replace(placeholder, value));
-        if let Some(text) = self.tr_file_error(message) {
+        if let Some(text) = self.tr_file_error(message).or_else(|| self.tr_save_loss(message)) {
             return Some(text);
         }
         if let Some(detail) = message.strip_prefix("There's a problem with this formula: ") {
@@ -304,6 +304,19 @@ impl Language {
         // A quoted token is the text as typed; the end of the formula is described in words.
         let token = if token.starts_with('`') { token } else { self.tr(token) };
         keyed(&format!("{head}, found {{token}}"), "{token}", token)
+    }
+
+    /// What a save lost, when the text carries more than its key: the worksheets that print again,
+    /// or the error of a macro that failed after it wrote a file, whose own words stay as they are.
+    fn tr_save_loss(self, message: &str) -> Option<String> {
+        const PASSWORD: &str = "This workbook is password-protected, and this format can't keep the password: anyone can open the saved file. Save it as an Excel workbook (.xlsx) to keep the password.";
+        const PRINTED: &str = "An .xlsx file can't keep that a sheet is left out of whole-workbook printing. Once the file is opened again, these sheets print with the others: {list}.";
+        const JSON: &str = " A GridCraft workbook (.json) keeps it.";
+        if let Some(error) = message.strip_suffix(PASSWORD).filter(|error| error.starts_with("Macro '")) {
+            return self.translated(PASSWORD).map(|text| format!("{error}{text}"));
+        }
+        let (text, json) = message.strip_suffix(JSON).map_or((message, ""), |text| (text, self.tr(JSON)));
+        Some(fill(self.translated(PRINTED)?, &unfill(PRINTED, text)?) + json)
     }
 
     /// Open and save errors that name the file (`'{file}' …`, `We can't open '{file}': {error}`),
