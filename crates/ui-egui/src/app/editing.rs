@@ -182,15 +182,16 @@ impl SheetApp {
             return true;
         }
         // An entry of the cell's validation list is entered as the list spells it: `#N/D` from
-        // `OK,#N/D` is that text, and its English spelling would be refused. `'#N/D`, as Ctrl+'
-        // copies that text, is the same entry. A list that reports no errors accepts anything, so
-        // it doesn't tell a listed entry.
+        // `OK,#N/D` is that text, and its English spelling isn't in the list. `'#N/D`, as Ctrl+'
+        // copies that text, is the same entry. The rule's own entries decide, so it holds for a
+        // list without a dropdown or an error alert too.
         let entry = text.strip_prefix('\'').unwrap_or(&text);
         let listed = formula_locale::localized_constant(entry, ed.locale).is_some()
             && self.session.active().is_some_and(|d| {
                 let rule = d.wb.sheet(ed.sheet).and_then(|sh| sh.validations.iter().find(|v| v.ranges.iter().any(|r| r.contains(ed.cell))));
-                rule.is_some_and(|v| v.kind == gridcraft_engine::model::ValidationKind::List && v.show_error)
-                    && gridcraft_engine::cmd::data::check_validation(&d.wb, ed.sheet, ed.cell, entry).is_none()
+                rule.filter(|v| v.kind == gridcraft_engine::model::ValidationKind::List).is_some_and(|v| {
+                    gridcraft_engine::cmd::data::list_items(&d.wb, ed.sheet, ed.cell, v).iter().any(|i| i.eq_ignore_ascii_case(entry))
+                })
             });
         let text = if listed { entry.to_string() } else { text };
         let doc = self.session.active().filter(|_| !listed);
