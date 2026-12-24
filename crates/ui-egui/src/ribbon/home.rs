@@ -340,7 +340,7 @@ pub(super) fn home(app: &mut SheetApp, ui: &mut Ui) {
                 act(app, "home.accounting", json!({}));
             }
             egui::Popup::menu(&ca).show(|ui| {
-                // The codes are canonical, so they go as `format`; `code` is read in the region.
+                // The codes are canonical, as the command takes them in every region.
                 let mut items: Vec<_> =
                     ACCOUNTING_SYMBOLS.iter().map(|(label, code)| (*label, "home.numberFormat", json!({"format": code}))).collect();
                 items.push(("-", "", json!(null)));
