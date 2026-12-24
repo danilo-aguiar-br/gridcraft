@@ -373,6 +373,22 @@ fn number_fit_span(value: &Value, alignment: &gridcraft_engine::model::Alignment
     }
 }
 
+/// `text`, what the cell shows, with formulas, logical values and errors in the interface language's names.
+fn localized_cell_text(q: &QuadrantPaint<'_>, cell: CellRef, value: &Value, text: String) -> String {
+    let ctx = q.painter.ctx();
+    if q.sheet.show_formulas && q.sheet.cell(cell).is_some_and(|c| c.formula.is_some()) {
+        crate::formula_locale::display(&text, crate::i18n::current(ctx).formula_locale(), q.workbook, q.sheet_index)
+    } else if !text.is_empty()
+        && matches!(value, Value::Bool(_) | Value::Error(_))
+        && let Some(name) = crate::formula_locale::value_name(value, crate::i18n::current(ctx).formula_locale())
+    {
+        // A checkbox or a hidden value must keep its empty display.
+        name.to_string()
+    } else {
+        text
+    }
+}
+
 /// Paint one worksheet cell using its computed appearance and visible geometry.
 ///
 /// Handles text layout, wrapping, alignment, overflow into neighbouring cells,
@@ -383,7 +399,6 @@ fn paint_cell(q: &mut QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<
     let p = q.painter;
     let geo = q.geo;
     let wb = q.workbook;
-    let si = q.sheet_index;
     let sh = q.sheet;
     let t = q.tokens;
     let z = geo.z;
@@ -424,16 +439,8 @@ fn paint_cell(q: &mut QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<
     let char_w = p.layout_no_wrap("0".to_string(), font.clone(), Color32::PLACEHOLDER).size().x.max(1.0);
     let avail_w = rect.right() - text_left;
     let fit_span = number_fit_span(&v, &st.align, sh.show_formulas, avail_w, rect.height());
-    let (mut text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
-    if sh.show_formulas && sh.cell(c).is_some_and(|cell| cell.formula.is_some()) {
-        text = crate::formula_locale::display(&text, crate::i18n::current(p.ctx()).formula_locale(), wb, si);
-    } else if !text.is_empty()
-        && matches!(v, Value::Bool(_) | Value::Error(_))
-        && let Some(name) = crate::formula_locale::value_name(&v, crate::i18n::current(p.ctx()).formula_locale())
-    {
-        // A checkbox or a hidden value must keep its empty display.
-        text = name.to_string();
-    }
+    let (text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
+    let text = localized_cell_text(q, c, &v, text);
     if text.is_empty() {
         return;
     }
