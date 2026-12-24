@@ -414,6 +414,19 @@ fn remember_imported_chart_tab(wb: &Workbook, active_rel: Option<&str>) {
     }
 }
 
+/// Reads the display names of the people threaded comments refer to by id.
+fn read_persons(cx: &mut Ctx<'_>, wb_rels: &[Rel]) {
+    if let Some(r) = find_rel(wb_rels, "person").cloned()
+        && let Ok(Some(x)) = cx.pkg.read_xml(&r.target)
+    {
+        for p in x.kids("person") {
+            if let (Some(id), Some(n)) = (p.attr("id"), p.attr("displayName")) {
+                cx.persons.insert(id.to_string(), n.to_string());
+            }
+        }
+    }
+}
+
 pub fn read_xlsx<'a>(bytes: &'a [u8], opts: crate::ReadOptions<'a>) -> Result<(Workbook, ReadReport), IoError> {
     let functions = opts.functions;
     let known_function = opts.known_function;
@@ -464,17 +477,7 @@ pub fn read_xlsx<'a>(bytes: &'a [u8], opts: crate::ReadOptions<'a>) -> Result<(W
 
     let mut details = read_workbook_styles(&mut cx, &mut wb, &wb_rels)?;
     read_shared_strings(&mut cx, &wb_rels)?;
-
-    if let Some(r) = find_rel(&wb_rels, "person").cloned()
-        && let Ok(Some(x)) = cx.pkg.read_xml(&r.target)
-    {
-        for p in x.kids("person") {
-            if let (Some(id), Some(n)) = (p.attr("id"), p.attr("displayName")) {
-                cx.persons.insert(id.to_string(), n.to_string());
-            }
-        }
-    }
-
+    read_persons(&mut cx, &wb_rels);
     read_workbook_properties(&mut cx, &mut wb, &wb_xml);
     wb.calc.indirect_reference_syntax = libreoffice_ref_syntax;
     let view_el = selected_workbook_view(&wb_xml);

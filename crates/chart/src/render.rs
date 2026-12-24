@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::f32::consts::{PI, TAU};
 
-use gridcraft_model::{Chart, ChartKind, LineDash, QuartileMethod, Theme, TrendlineKind};
+use gridcraft_model::{Chart, ChartKind, LineDash, QuartileMethod, Theme, TrendlineKind, Workbook};
 
 use crate::axis::{Fmt, Scale, clean, nice_scale};
 use crate::resolve::{MAX_POINTS, MAX_SERIES, MAX_TRENDLINES, points_per_series, series_color};
@@ -227,7 +227,8 @@ pub fn render(chart: &Chart, data: &ChartData, w: f32, h: f32, m: &dyn Measure) 
 
 /// [`render`] with interface strings supplied by the UI.
 pub fn render_with_labels(chart: &Chart, data: &ChartData, w: f32, h: f32, m: &dyn Measure, labels: &ChartLabels<'_>) -> Vec<Prim> {
-    render_in_with_labels(chart, data, w, h, m, &gridcraft_core::region::EN_US, gridcraft_core::DateSystem::D1900, labels)
+    let ctx = Ctx { out: Vec::new(), m, region: &gridcraft_core::region::EN_US, dates: gridcraft_core::DateSystem::D1900 };
+    draw_chart(ctx, chart, data, w, h, labels)
 }
 
 /// Like [`render`], writing number labels with the decimal and thousands separators of `region`.
@@ -240,25 +241,19 @@ pub fn render_in(
     region: &'static gridcraft_core::Region,
     dates: gridcraft_core::DateSystem,
 ) -> Vec<Prim> {
-    render_in_with_labels(chart, data, w, h, m, region, dates, &ChartLabels::default())
+    draw_chart(Ctx { out: Vec::new(), m, region, dates }, chart, data, w, h, &ChartLabels::default())
 }
 
-/// Render with workbook formats and translated interface strings.
-pub fn render_in_with_labels(
-    chart: &Chart,
-    data: &ChartData,
-    w: f32,
-    h: f32,
-    m: &dyn Measure,
-    region: &'static gridcraft_core::Region,
-    dates: gridcraft_core::DateSystem,
-    labels: &ChartLabels<'_>,
-) -> Vec<Prim> {
+/// Render with the region and date system of `wb` and translated interface strings.
+pub fn render_in_with_labels(chart: &Chart, data: &ChartData, w: f32, h: f32, m: &dyn Measure, wb: &Workbook, labels: &ChartLabels<'_>) -> Vec<Prim> {
+    draw_chart(Ctx { out: Vec::new(), m, region: wb.input_region(), dates: wb.date_system }, chart, data, w, h, labels)
+}
+
+fn draw_chart(mut ctx: Ctx<'_>, chart: &Chart, data: &ChartData, w: f32, h: f32, labels: &ChartLabels<'_>) -> Vec<Prim> {
     if !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 || w > 1e7 || h > 1e7 {
         return vec![];
     }
     let data = sanitized(data);
-    let mut ctx = Ctx { out: Vec::new(), m, region, dates };
     ctx.out.push(Prim::Rect { x: 0.0, y: 0.0, w, h, fill: Some(WHITE), stroke: Some((GRID, 1.0)), radius: 0.0 });
     let pad = (w.min(h) * 0.04).clamp(2.0, 10.0);
     let mut area = Bx { x: pad, y: pad, w: w - 2.0 * pad, h: h - 2.0 * pad };
